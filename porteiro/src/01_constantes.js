@@ -2,7 +2,7 @@
  * Cada coluna: [campo, rótulo no cabeçalho, tipo, nuclear?]
  * tipo: t=texto, n=número, i=inteiro, d=data (AAAA-MM-DD), dh=data e hora (ISO), b=sim/não
  * nuclear = entra na assinatura que detecta edição manual feita na planilha. */
-var PORTEIRO_VERSAO = '1.1.0';
+var PORTEIRO_VERSAO = '1.1.1';
 var ESQUEMA_VERSAO = 2; // 2 (08/12/2026): abas Holerites, Entrada de Despesas e Melhorias; "IA vinculada" por aparelho
 
 var ABAS = {

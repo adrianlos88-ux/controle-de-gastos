@@ -182,19 +182,20 @@ function menuEnderecos() {
   var ui = SpreadsheetApp.getUi();
   if (!contaConfigurada()) { ui.alert('Rode primeiro "1. Configurar a conta".'); return; }
   var atual = config('url_app');
-  var r = ui.prompt('Endereço do app', 'Cole o endereço onde o app foi publicado (ex.: https://controle-de-gastos.pages.dev).\nAtual: ' + (atual || '(vazio)'), ui.ButtonSet.OK_CANCEL);
+  var r = ui.prompt('Endereço do app', 'Cole o endereço onde o app foi publicado (ex.: https://seu-usuario.github.io/controle-de-gastos).\nAtual: ' + (atual || '(vazio)'), ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() === ui.Button.OK && r.getResponseText().trim()) {
     var u = r.getResponseText().trim().replace(/\/+$/, '');
     if (!/^https:\/\/[A-Za-z0-9.-]+(\/[A-Za-z0-9._~\/-]*)?$/.test(u)) { ui.alert('Endereço inválido: precisa começar com https://'); return; }
     comCadeado(function () { definirConfig('url_app', u); });
   }
-  var porteiro = '';
-  try { porteiro = ScriptApp.getService().getUrl() || ''; } catch (e) { porteiro = ''; }
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(porteiro)) {
+  var candidatos = [config('url_porteiro')];
+  try { candidatos.push(ScriptApp.getService().getUrl()); } catch (e) { /* ainda não implantado */ }
+  var porteiro = candidatos.filter(porteiroResponde)[0] || '';
+  if (!porteiro) {
     var r2 = ui.prompt('Endereço do porteiro', 'Cole o endereço do App da Web (termina em /exec), mostrado em Implantar → Gerenciar implantações:', ui.ButtonSet.OK_CANCEL);
     if (r2.getSelectedButton() !== ui.Button.OK) return;
     porteiro = r2.getResponseText().trim();
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(porteiro)) { ui.alert('Endereço do porteiro inválido.'); return; }
+    if (!porteiroResponde(porteiro)) { ui.alert('Esse endereço não respondeu como porteiro. Confira se é o do App da Web (termina em /exec) e se "Quem pode acessar" está como "Qualquer pessoa".'); return; }
   }
   comCadeado(function () { definirConfig('url_porteiro', porteiro); });
   ui.alert('Endereços salvos', 'App: ' + (config('url_app') || '(vazio)') + '\nPorteiro: ' + porteiro, ui.ButtonSet.OK);

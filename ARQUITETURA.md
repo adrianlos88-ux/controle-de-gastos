@@ -152,7 +152,7 @@ conexão depois de uma remoção (use o PIN); o Google mostra o aviso "app não 
 
 `python ferramentas/servidor_teste.py` e abrir:
 
-- `http://127.0.0.1:8790/tests/unit.html` — **69 testes**: regras comuns, porteiro no emulador (configuração, atualização
+- `http://127.0.0.1:8790/tests/unit.html` — **70 testes**: regras comuns, porteiro no emulador (configuração, atualização
   automática de esquema, convites, sessões, permissões e categorias restritas, injeção de fórmula, conversão automática, conflitos,
   reenvio, edição manual da planilha, documentos, transcrição e aviso por e-mail, IA por aparelho, melhorias, holerites com
   permissão, aba Entrada de Despesas, importação, desempenho

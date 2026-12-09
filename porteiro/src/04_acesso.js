@@ -83,14 +83,26 @@ function revogarSessoesDe(email) {
 }
 
 // ───────────────────────── Convites ─────────────────────────
+var RE_PORTEIRO = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+
+/** Endereço que vai nos convites. Vale o salvo no menu "2. Endereços" (testado na hora de salvar): fora do App da Web,
+ * ScriptApp.getService().getUrl() pode devolver o endereço de outra implantação, que não responde (visto em 09/12/2026). */
 function urlPorteiro() {
-  var u = '';
-  try { u = ScriptApp.getService().getUrl() || ''; } catch (e) { u = ''; }
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u)) u = config('url_porteiro');
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u)) {
-    throw erro('nao_configurado', 'O porteiro ainda não foi implantado como app da Web (veja o README).');
-  }
+  var u = String(config('url_porteiro') || '');
+  if (!RE_PORTEIRO.test(u)) { try { u = ScriptApp.getService().getUrl() || ''; } catch (e) { u = ''; } }
+  if (!RE_PORTEIRO.test(u)) throw erro('nao_configurado', 'O porteiro ainda não foi implantado como app da Web (veja o README).');
   return u;
+}
+
+/** O endereço é mesmo este porteiro e está no ar? (doGet público só diz nome e versão) */
+function porteiroResponde(u) {
+  if (!RE_PORTEIRO.test(u || '')) return false;
+  try {
+    var r = UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: true });
+    if (r.getResponseCode() !== 200) return false;
+    var j = JSON.parse(r.getContentText());
+    return !!(j && j.ok && j.dados && j.dados.porteiro === 'Controle de gastos');
+  } catch (e) { return false; }
 }
 
 function base64Url(s) {

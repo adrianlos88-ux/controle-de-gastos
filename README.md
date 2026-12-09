@@ -42,7 +42,7 @@ São três partes: **(A)** publicar o app (uma vez, por quem mantém este projet
 5. No Apps Script: **Implantar → Nova implantação** → tipo **App da Web** →
    *Executar como*: **Eu** · *Quem pode acessar*: **Qualquer pessoa** → **Implantar** → copie o endereço que termina em `/exec`.
    ("Qualquer pessoa" é necessário para o app conseguir falar com o script; **sem um código de convite ninguém acessa nada**.)
-6. Na planilha: **Controle de gastos → 2. Endereços do app e do porteiro**: cole o endereço do app (passo A.4) e, se pedir, o do porteiro.
+6. Na planilha: **Controle de gastos → 2. Endereços do app e do porteiro**: cole o endereço do app (passo A.3) e, se pedir, o do porteiro (só é salvo se responder de verdade).
 7. **Controle de gastos → 3. Conectar meu celular**: abra o link no celular, instale (iPhone: Compartilhar → *Adicionar à Tela de Início*;
    Android: *Instalar app*), abra o app pelo ícone e cole o código.
 8. (Opcional) **Importar planilha antiga…**: abra a planilha antiga no Google Planilhas e cole o endereço dela. Importa as abas

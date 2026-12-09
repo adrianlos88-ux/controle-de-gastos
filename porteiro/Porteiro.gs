@@ -582,7 +582,7 @@ var Comum = (function () {
  * Cada coluna: [campo, rótulo no cabeçalho, tipo, nuclear?]
  * tipo: t=texto, n=número, i=inteiro, d=data (AAAA-MM-DD), dh=data e hora (ISO), b=sim/não
  * nuclear = entra na assinatura que detecta edição manual feita na planilha. */
-var PORTEIRO_VERSAO = '1.1.0';
+var PORTEIRO_VERSAO = '1.1.1';
 var ESQUEMA_VERSAO = 2; // 2 (08/12/2026): abas Holerites, Entrada de Despesas e Melhorias; "IA vinculada" por aparelho
 
 var ABAS = {
@@ -1143,14 +1143,26 @@ function revogarSessoesDe(email) {
 }
 
 // ───────────────────────── Convites ─────────────────────────
+var RE_PORTEIRO = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+
+/** Endereço que vai nos convites. Vale o salvo no menu "2. Endereços" (testado na hora de salvar): fora do App da Web,
+ * ScriptApp.getService().getUrl() pode devolver o endereço de outra implantação, que não responde (visto em 09/12/2026). */
 function urlPorteiro() {
-  var u = '';
-  try { u = ScriptApp.getService().getUrl() || ''; } catch (e) { u = ''; }
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u)) u = config('url_porteiro');
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u)) {
-    throw erro('nao_configurado', 'O porteiro ainda não foi implantado como app da Web (veja o README).');
-  }
+  var u = String(config('url_porteiro') || '');
+  if (!RE_PORTEIRO.test(u)) { try { u = ScriptApp.getService().getUrl() || ''; } catch (e) { u = ''; } }
+  if (!RE_PORTEIRO.test(u)) throw erro('nao_configurado', 'O porteiro ainda não foi implantado como app da Web (veja o README).');
   return u;
+}
+
+/** O endereço é mesmo este porteiro e está no ar? (doGet público só diz nome e versão) */
+function porteiroResponde(u) {
+  if (!RE_PORTEIRO.test(u || '')) return false;
+  try {
+    var r = UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: true });
+    if (r.getResponseCode() !== 200) return false;
+    var j = JSON.parse(r.getContentText());
+    return !!(j && j.ok && j.dados && j.dados.porteiro === 'Controle de gastos');
+  } catch (e) { return false; }
 }
 
 function base64Url(s) {
@@ -2418,19 +2430,20 @@ function menuEnderecos() {
   var ui = SpreadsheetApp.getUi();
   if (!contaConfigurada()) { ui.alert('Rode primeiro "1. Configurar a conta".'); return; }
   var atual = config('url_app');
-  var r = ui.prompt('Endereço do app', 'Cole o endereço onde o app foi publicado (ex.: https://controle-de-gastos.pages.dev).\nAtual: ' + (atual || '(vazio)'), ui.ButtonSet.OK_CANCEL);
+  var r = ui.prompt('Endereço do app', 'Cole o endereço onde o app foi publicado (ex.: https://seu-usuario.github.io/controle-de-gastos).\nAtual: ' + (atual || '(vazio)'), ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() === ui.Button.OK && r.getResponseText().trim()) {
     var u = r.getResponseText().trim().replace(/\/+$/, '');
     if (!/^https:\/\/[A-Za-z0-9.-]+(\/[A-Za-z0-9._~\/-]*)?$/.test(u)) { ui.alert('Endereço inválido: precisa começar com https://'); return; }
     comCadeado(function () { definirConfig('url_app', u); });
   }
-  var porteiro = '';
-  try { porteiro = ScriptApp.getService().getUrl() || ''; } catch (e) { porteiro = ''; }
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(porteiro)) {
+  var candidatos = [config('url_porteiro')];
+  try { candidatos.push(ScriptApp.getService().getUrl()); } catch (e) { /* ainda não implantado */ }
+  var porteiro = candidatos.filter(porteiroResponde)[0] || '';
+  if (!porteiro) {
     var r2 = ui.prompt('Endereço do porteiro', 'Cole o endereço do App da Web (termina em /exec), mostrado em Implantar → Gerenciar implantações:', ui.ButtonSet.OK_CANCEL);
     if (r2.getSelectedButton() !== ui.Button.OK) return;
     porteiro = r2.getResponseText().trim();
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(porteiro)) { ui.alert('Endereço do porteiro inválido.'); return; }
+    if (!porteiroResponde(porteiro)) { ui.alert('Esse endereço não respondeu como porteiro. Confira se é o do App da Web (termina em /exec) e se "Quem pode acessar" está como "Qualquer pessoa".'); return; }
   }
   comCadeado(function () { definirConfig('url_porteiro', porteiro); });
   ui.alert('Endereços salvos', 'App: ' + (config('url_app') || '(vazio)') + '\nPorteiro: ' + porteiro, ui.ButtonSet.OK);

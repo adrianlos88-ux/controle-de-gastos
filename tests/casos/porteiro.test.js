@@ -86,6 +86,25 @@
     ok(!/at |stack|\.gs|Exception/.test(JSON.stringify(r)), 'sem stack trace');
   });
 
+  teste('porteiro: menu Endereços só salva porteiro que responde (o Google pode devolver endereço de outra implantação)', async () => {
+    const conta = await N.novaConta();
+    const e = conta.estado;
+    const certo = 'https://script.google.com/macros/s/AKfycbCERTO1234567/exec', morto = 'https://script.google.com/macros/s/AKfycbMORTO1234567/exec';
+    e.urlPorteiro = morto;
+    e.fetch.push({ url: certo, codigo: 200, corpo: JSON.stringify({ ok: true, dados: { porteiro: 'Controle de gastos', versao: 'x' } }) });
+    const alertas = []; let resposta = '';
+    e._ui = { Button: { OK: 'OK', CANCEL: 'CANCEL' }, ButtonSet: { OK: 'OK', OK_CANCEL: 'OC' }, alert: (...a) => { alertas.push(a.join(' ')); },
+      prompt: (t) => ({ getSelectedButton: () => 'OK', getResponseText: () => (/porteiro/.test(t) ? resposta : 'https://exemplo.github.io/app/') }) };
+    const salvo = () => N.rodar(e, "config('url_porteiro')");
+    resposta = morto; N.rodar(e, 'menuEnderecos()');
+    ok(salvo() !== morto && /não respondeu/.test(alertas.join(' ')), 'endereço que não responde é recusado');
+    resposta = certo; N.rodar(e, 'menuEnderecos()');
+    igual(salvo(), certo);
+    igual(N.rodar(e, 'urlPorteiro()'), certo, 'convite usa o salvo, não o que o Google devolve');
+    resposta = ''; N.rodar(e, 'menuEnderecos()');
+    igual(salvo(), certo, 'repetir o menu mantém o que funciona, sem perguntar');
+  });
+
   // ─────────── Convites e sessões ───────────
   teste('porteiro: convite é de uso único, expira e não aceita formato estranho', async () => {
     const conta = await N.novaConta();
