@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Controle de gastos (emulado)</title>
+<link rel="stylesheet" href="/web/css/app.css">
+<script type="importmap">
+{ "imports": {
+  "/web/js/config.js": "/tests/emulador/config-teste.js",
+  "/web/js/transporte.js": "/tests/emulador/transporte-emulado.js"
+} }
+</script>
+</head>
+<body>
+<div id="app"><div class="vazio">Carregando…</div></div>
+<div id="camada"></div>
+<div id="aviso" aria-live="polite"></div>
+<button id="atualizar" class="btn btn-primario atualizar" type="button" hidden>Nova versão</button>
+<script src="/web/js/comum.js"></script>
+<script src="/tests/emulador/apps-script.js"></script>
+<script src="/tests/emulador/nuvem.js"></script>
+<script type="module" src="/web/js/main.js"></script>
+</body>
+</html>

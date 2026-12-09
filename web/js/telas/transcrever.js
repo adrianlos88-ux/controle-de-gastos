@@ -1,0 +1,28 @@
+/* Notas para transcrever: fotos enviadas por quem não tem IA, lidas pela IA de quem tem (decisão de 07/12/2026). */
+import { h, dataHoraBR, base64ParaBlob } from '../util.js';
+import { visiveis, nomePessoa, acao } from '../dados.js';
+import { cartao, vazio, botaoAcao } from '../ui.js';
+import { iaDisponivel, lerNotaComIA } from '../ia.js';
+import { abrirFormulario, verDocumento } from './lancar.js';
+
+export function render(raiz) {
+  if (!iaDisponivel()) { raiz.appendChild(vazio('Vincule sua IA em Configurações para transcrever notas.')); return; }
+  const docs = visiveis('documentos').filter((d) => d.tipo === 'nota' && d.status === 'aguardando transcrição');
+  if (!docs.length) { raiz.appendChild(vazio('Nenhuma nota aguardando transcrição.')); return; }
+  raiz.appendChild(cartao(null, docs.map((d) => {
+    const partes = visiveis('documentos').filter((x) => x.id !== d.id && d.observacoes && x.observacoes && x.observacoes.split(' · ')[0] === d.observacoes.split(' · ')[0]);
+    return h('div', { class: 'linha-doc' },
+      h('div', null, h('strong', null, 'Nota de ' + nomePessoa(d.enviadoPor)), h('br'), h('span', { class: 'texto-suave pequeno' }, dataHoraBR(d.enviadoEm) + (partes.length ? ' · ' + (partes.length + 1) + ' fotos' : ''))),
+      h('div', { class: 'linha-botoes' },
+        botaoAcao('Ver', () => verDocumento(d.id), 'btn-fantasma'),
+        botaoAcao('Transcrever com IA', async () => {
+          const fotos = [];
+          for (const doc of [d].concat(partes)) {
+            const r = await acao('documento_obter', { id: doc.id }, { timeout: 90000 });
+            fotos.push(base64ParaBlob(r.base64, r.mime));
+          }
+          const nota = await lerNotaComIA(fotos);
+          abrirFormulario({ nota, fotos: [], fonte: 'foto de ' + nomePessoa(d.enviadoPor) + ' lida pela IA', transcricao: d });
+        })));
+  })));
+}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Painel de testes — Controle de gastos</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 12px; background: #ede7dc; color: #222; font-size: 13px; }
+  .barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  textarea { width: 260px; height: 38px; font-size: 10px; }
+  .aparelhos { display: flex; gap: 16px; flex-wrap: wrap; }
+  .aparelho { display: flex; flex-direction: column; gap: 4px; }
+  iframe { width: 390px; height: 780px; border: 10px solid #222; border-radius: 36px; background: #fff; }
+  pre { background: #fff; padding: 6px; max-height: 160px; overflow: auto; font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="barra">
+  <button id="criar">1. Criar nuvem com dados de exemplo</button>
+  <button id="apagar">Apagar tudo</button>
+  <label><input type="checkbox" id="offline"> sem internet</label>
+  <button id="editar">Mestre edita a planilha no PC</button>
+  <button id="ver">Ver planilha</button>
+</div>
+<div class="barra">
+  Código mestre <textarea id="codigo-mestre"></textarea> <button id="abrir-mestre">Abrir aparelho do mestre</button>
+  Código Bia <textarea id="codigo-bia"></textarea> <button id="abrir-bia">Abrir aparelho da Bia</button>
+</div>
+<div class="aparelhos">
+  <div class="aparelho"><strong>iPhone do mestre</strong><iframe id="fr-mestre" title="Aparelho do mestre"></iframe></div>
+  <div class="aparelho"><strong>Android da Bia (convidada)</strong><iframe id="fr-bia" title="Aparelho da Bia"></iframe></div>
+</div>
+<pre id="log"></pre>
+<pre id="planilha"></pre>
+<script src="/web/js/comum.js"></script>
+<script src="/tests/emulador/apps-script.js"></script>
+<script src="/tests/emulador/nuvem.js"></script>
+<script src="/tests/painel.js"></script>
+</body>
+</html>

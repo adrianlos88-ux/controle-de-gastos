@@ -1,0 +1,10 @@
+# protótipos antigos e backups (ficam só no PC)
+_arquivo/
+# dados reais usados em testes locais — NUNCA publicar
+tests/dados_locais/
+# sistema
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+desktop.ini

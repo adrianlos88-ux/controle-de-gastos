@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Testes — Controle de gastos</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; background: #faf7f2; color: #222; }
+  .ok { color: #2d6a2d; } .falha { color: #b00020; font-weight: 600; white-space: pre-wrap; }
+  div { font-size: 13px; padding: 2px 0; }
+  #app, #camada, #aviso { display: none; }
+</style>
+</head>
+<body>
+<div id="saida">Rodando…</div>
+<div id="app"></div><div id="camada"></div><div id="aviso"></div><button id="atualizar" hidden></button>
+<script src="/web/js/comum.js"></script>
+<script src="/tests/emulador/apps-script.js"></script>
+<script src="/tests/emulador/nuvem.js"></script>
+<script src="/tests/executor.js"></script>
+<script src="/tests/casos/comum.test.js"></script>
+<script src="/tests/casos/porteiro.test.js"></script>
+<script type="module" src="/tests/casos/app.test.js"></script>
+<script type="module" src="/tests/casos/inicio.js"></script>
+</body>
+</html>

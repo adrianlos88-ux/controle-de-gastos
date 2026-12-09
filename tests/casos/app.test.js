@@ -1,0 +1,186 @@
+/* Testes do app (módulos do navegador): segurança da interface, leitura de cupom, divisão de nota, cálculos e assistente. */
+import { h, adicionar } from '/web/js/util.js';
+import { decodificarCodigo } from '/web/js/api.js';
+import { interpretarCupom } from '/web/js/leitura/ocr.js';
+import { interpretarQR } from '/web/js/leitura/qr.js';
+import { dividirNota } from '/web/js/telas/lancar.js';
+import { estado } from '/web/js/dados.js';
+import { agregadosAtuais, totaisMes, metas, pendentesDoMes, possivelDuplicata, mediasMensais, compararComMesAnterior, inflacaoDe } from '/web/js/calc.js';
+import { interpretar, executar } from '/web/js/assistente-motor.js';
+
+const C = window.Comum;
+const ARQUIVOS_APP = ['util.js', 'db.js', 'transporte.js', 'api.js', 'dados.js', 'calc.js', 'ui.js', 'icones.js', 'main.js', 'ia.js', 'assistente-motor.js', 'config.js',
+  'leitura/imagem.js', 'leitura/bibliotecas.js', 'leitura/qr.js', 'leitura/ocr.js',
+  'telas/partes.js', 'telas/inicio.js', 'telas/mensal.js', 'telas/categoria.js', 'telas/lancar.js', 'telas/compras.js', 'telas/assistente.js', 'telas/mais.js',
+  'telas/metas.js', 'telas/pessoas.js', 'telas/documentos.js', 'telas/aprendizado.js', 'telas/ajustes.js', 'telas/pendencias.js', 'telas/lancamentos.js',
+  'telas/transcrever.js', 'telas/holerites.js', 'telas/melhorias.js', 'telas/entrada.js', 'telas/bloqueio.js'];
+
+teste('app: nenhum arquivo usa innerHTML/eval/document.write (XSS)', async () => {
+  const proibidos = /\.innerHTML|\.outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new Function|setTimeout\(\s*['"`]|\.append\(/;
+  for (const f of ARQUIVOS_APP) {
+    const src = (await (await fetch('/web/js/' + f, { cache: 'no-store' })).text())
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/.*$/gm, '$1'); // ignora comentários
+    const m = src.match(proibidos);
+    ok(!m, f + ' contém "' + (m && m[0]) + '"');
+  }
+});
+
+teste('app: service worker lista todos os arquivos do app (abre offline)', async () => {
+  const sw = await (await fetch('/web/sw.js', { cache: 'no-store' })).text();
+  ARQUIVOS_APP.forEach((f) => ok(sw.indexOf("'js/" + f + "'") >= 0, 'sw.js não guarda js/' + f));
+  ok(/const CACHE_VERSAO = 'cg-[0-9a-f]{12}'/.test(sw), 'versão do cache montada');
+});
+
+teste('app: texto de usuário nunca vira HTML; links javascript: são descartados', () => {
+  const el = h('div', null, '<img src=x onerror=alert(1)>', null, false, undefined);
+  igual(el.children.length, 0, 'sem elementos criados');
+  igual(el.textContent, '<img src=x onerror=alert(1)>');
+  ok(!h('a', { href: 'javascript:alert(1)' }).hasAttribute('href'), 'href javascript: bloqueado');
+  ok(!h('a', { href: ' JaVaScRiPt:alert(1)' }).hasAttribute('href'), 'variação de caixa bloqueada');
+  ok(!h('img', { src: 'data:text/html,<script>' }).hasAttribute('src'), 'data: não-imagem bloqueado');
+  ok(h('img', { src: 'blob:http://x/1' }).hasAttribute('src'), 'blob: permitido');
+  igual(adicionar(h('div'), null, 'a', undefined, false).textContent, 'a', 'adicionar ignora null');
+});
+
+teste('app: código de convite — só aceita porteiro do Google e formato exato', () => {
+  const b64 = (s) => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const bom = 'CG1.' + b64('https://script.google.com/macros/s/AKfycbABCDEFGHIJ1234/exec') + '.' + 'a'.repeat(32);
+  igual(decodificarCodigo(bom).url, 'https://script.google.com/macros/s/AKfycbABCDEFGHIJ1234/exec');
+  igual(decodificarCodigo('  ' + bom.slice(0, 20) + '\n' + bom.slice(20) + ' ').segredo, 'a'.repeat(32), 'aceita quebra de linha do e-mail');
+  igual(decodificarCodigo('https://app.exemplo.com/#convite=' + encodeURIComponent(bom)).segredo, 'a'.repeat(32), 'aceita o link inteiro');
+  igual(decodificarCodigo('CG1.' + b64('https://evil.com/macros/s/x/exec') + '.' + 'a'.repeat(32)), null, 'porteiro falso');
+  igual(decodificarCodigo('CG1.' + b64('https://script.google.com.evil.com/macros/s/AKfycbABCDEFGHIJ/exec') + '.' + 'a'.repeat(32)), null);
+  igual(decodificarCodigo('CG1.' + b64('https://script.google.com/macros/s/AKfycbABCDEFGHIJ1234/exec') + '.ZZZ'), null, 'segredo inválido');
+  igual(decodificarCodigo('qualquer coisa'), null);
+});
+
+teste('app: QR da NFC-e → endereço e chave', () => {
+  const q = interpretarQR('https://sat.sef.sc.gov.br/nfce/consulta?p=42260112345678000190650010000001231000000013|2|1|1|000000');
+  igual(q.chave, '42260112345678000190650010000001231000000013');
+  igual(interpretarQR('texto qualquer'), null);
+});
+
+teste('app: OCR de cupom — formatos de uma e duas linhas, erros típicos (K6, 1.660, "6, 64")', () => {
+  const r = interpretarCupom('RUA EXEMPLO 1 MERCADO MAR CIA LTDA\n1 3465 BATATA LAVADA KG PROMOCAO 1.660 K6 4,99 8,28\n; 2 1043 CEBOLA K6 PROMOCAO 1,440 K6 4,99 7,19\nA 3 98 CEBOLA ROXA KG 0,665 K6 9,99 6, 64\nValor total) R$ 22,11\nNFCe 12.345 Serie 1 05/03/2026 10:00:00\n422601123456780001906500100000012310 00000013');
+  igual(r.itens.map((i) => [i.descricao, i.quantidade, i.valorTotal]), [['BATATA LAVADA KG PROMOCAO', 1.66, 8.28], ['CEBOLA KG PROMOCAO', 1.44, 7.19], ['CEBOLA ROXA KG', 0.665, 6.64]]);
+  igual([r.total, r.data, r.cnpj], [22.11, '2026-03-05', ''], 'não confunde a chave com CNPJ');
+  const d = interpretarCupom('MERCADO X LTDA\nCNPJ: 11.222.333/0001-81\n1 5465 BATATA KG\n1,660 KG 4,99 8,28\nLEITE 2 UN x 9,69 19,38\nVALOR A PAGAR R$ 27,66');
+  igual(d.itens.length, 2); igual(d.cnpj, '11222333000181'); igual(d.total, 27.66);
+  igual(interpretarCupom('').itens, []);
+});
+
+teste('app: dividir nota rateia o desconto e soma exatamente o pago', () => {
+  const f = { total: '100,00', catSub: 'Alimentação|Mercado', grupo: 'Essencial', itens: [
+    { valorTotal: 60, grupo: 'Essencial' }, { valorTotal: 30, grupo: 'Essencial' }, { valorTotal: 13.33, grupo: 'Não essencial' }] };
+  const p = dividirNota(f);
+  igual(p.length, 2);
+  perto(p.reduce((a, x) => a + x.valor, 0), 100, 'soma = pago');
+  perto(p.find((x) => x.grupo === 'Não essencial').valor, 12.9, 'desconto proporcional');
+  igual(dividirNota({ total: '55,10', catSub: 'Carro|Combustível', grupo: 'Essencial', itens: [] }), [{ catSub: 'Carro|Combustível', grupo: 'Essencial', valor: 55.1, itens: [] }]);
+});
+
+function estadoFicticio() {
+  const mes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()).slice(0, 7);
+  estado.taxonomia = C.taxonomiaPadrao();
+  estado.agregados = { meses: { [mes]: { 'Alimentação|Mercado': [100, 20, 2], 'Moradia|Luz': [-50, 0, 1] } }, origens: {} };
+  estado.padroes = [];
+  estado.permissoes = C.permissoesTotais();
+  ['lancamentos', 'metas', 'ajustes', 'itens'].forEach((t) => { estado.t[t] = new Map(); });
+  return mes;
+}
+
+teste('app: totais somam pendências locais e nunca mostram categoria negativa (RF-42)', () => {
+  const mes = estadoFicticio();
+  estado.t.lancamentos.set('L1', { id: 'L1', data: mes + '-02', descricao: 'x', grupo: 'Essencial', categoria: 'Alimentação', subcategoria: 'Mercado', valor: 30, _local: 'criado' });
+  estado.t.lancamentos.set('L2', { id: 'L2', data: mes + '-02', descricao: 'y', grupo: 'Essencial', categoria: 'Alimentação', subcategoria: 'Mercado', valor: 25, _local: 'excluido',
+    _base: { id: 'L2', data: mes + '-02', descricao: 'y', grupo: 'Essencial', categoria: 'Alimentação', subcategoria: 'Mercado', valor: 25 } });
+  estado.t.lancamentos.set('L3', { id: 'L3', data: mes + '-03', descricao: 'imp', grupo: 'Essencial', categoria: 'Impostos', subcategoria: 'IRRF', valor: 999, _local: 'criado' });
+  const t = totaisMes(agregadosAtuais(), mes);
+  perto(t.porCat['Alimentação'].valor, 125, '120 + 30 − 25');
+  igual(t.porCat['Moradia'].valor, 0, 'estorno não deixa negativo na tela');
+  ok(!t.porCat['Impostos'], 'imposto fora dos totais');
+  perto(t.total, 125);
+});
+
+teste('app: meta do mês = soma das metas de categoria (ou das subcategorias)', () => {
+  estadoFicticio();
+  estado.t.metas.set('M1', { id: 'M1', categoria: 'Alimentação', subcategoria: '', valor: 1000 });
+  estado.t.metas.set('M2', { id: 'M2', categoria: 'Moradia', subcategoria: 'Luz', valor: 300 });
+  estado.t.metas.set('M3', { id: 'M3', categoria: 'Moradia', subcategoria: 'Água', valor: 100 });
+  estado.t.metas.set('M4', { id: 'M4', categoria: 'Alimentação', subcategoria: 'Padaria', valor: 50 });
+  const m = metas();
+  igual(m.porCat, { 'Alimentação': 1000, 'Moradia': 400 });
+  igual(m.total, 1400);
+});
+
+teste('app: duplicata = mesma data, valor e estabelecimento (RF-52)', () => {
+  const mes = estadoFicticio();
+  estado.t.lancamentos.set('L9', { id: 'L9', data: mes + '-05', descricao: 'Mercado Sol - mercado', estabelecimento: 'MERCADO SOL', valor: 87.3, categoria: 'Alimentação', subcategoria: 'Mercado' });
+  ok(possivelDuplicata({ data: mes + '-05', valor: 87.3, estabelecimento: 'Mercado Sol' }), 'achou');
+  ok(!possivelDuplicata({ data: mes + '-05', valor: 87.31, estabelecimento: 'Mercado Sol' }), 'valor diferente');
+  ok(!possivelDuplicata({ data: mes + '-06', valor: 87.3, estabelecimento: 'Mercado Sol' }), 'data diferente');
+});
+
+teste('app: preço do mês = média de TODAS as lojas; comparação com o mês anterior (ou o último com compra)', () => {
+  const it = (data, loja, u, extra) => Object.assign({ data, produto: 'Leite', estabelecimento: loja, quantidade: 1, valorUnitario: u, valorTotal: u }, extra || {});
+  const medias = mediasMensais([it('2026-09-03', 'Mercado Sol', 4), it('2026-10-02', 'Mercado Sol', 5), it('2026-10-20', 'Mercado Mar', 6), it('2026-10-25', 'Mercado Rio', 7)]);
+  const out = compararComMesAnterior(medias, { produto: 'leite', valorUnitario: 6.6 }, '2026-11-10');
+  igual([out.mes, out.mesAnterior, out.lojas, out.compras], ['2026-10', true, 3, 3]);
+  perto(out.media, 6, 'média de 5, 6 e 7 em lojas diferentes');
+  perto(out.variacao, 10, '6,60 contra a média de 6,00');
+  const salto = compararComMesAnterior(medias, { produto: 'Leite', valorUnitario: 6 }, '2026-12-01');
+  igual([salto.mes, salto.mesAnterior], ['2026-10', false], 'sem compra em novembro → último mês com compra, sinalizado');
+  ok(!compararComMesAnterior(medias, { produto: 'Leite', valorUnitario: 4 }, '2026-09-15'), 'sem histórico antes → sem comparação');
+  ok(!compararComMesAnterior(medias, { produto: 'Leite', valorUnitario: 19.9 }, '2026-11-10'), 'mais que o dobro da média: provável outra embalagem, não compara');
+  const kg = mediasMensais([it('2026-10-02', 'Mercado Sol', 30, { produto: 'Queijo', valorPadrao: 60, unidadePadrao: 'R$/kg' }), it('2026-10-05', 'Mercado Sol', 9, { produto: 'Queijo' })]);
+  igual(kg.size, 2, 'R$/kg e preço por item não se misturam');
+});
+
+teste('app: inflação mês a mês encadeada, com todas as lojas e sem contar alta duas vezes', () => {
+  const it = (data, produto, loja, u, total, un) => ({ data, produto, estabelecimento: loja, quantidade: 1, valorUnitario: u, valorTotal: total || u,
+    valorPadrao: un === '' ? '' : u, unidadePadrao: un === '' ? '' : (un || 'R$/kg') });
+  const itens = [
+    it('2026-08-10', 'Arroz', 'Mercado Sol', 10, 100), it('2026-09-10', 'Arroz', 'Mercado Mar', 11, 100), it('2026-10-10', 'Arroz', 'Mercado Rio', 11, 100),
+    it('2026-08-12', 'Café', 'Mercado Sol', 20, 150), it('2026-10-12', 'Café', 'Mercado Sol', 24, 150),
+    it('2026-09-05', 'Bala', 'Mercado Sol', 1, 50, ''), it('2026-10-05', 'Bala', 'Mercado Sol', 6.5, 50, ''),   // sem tamanho: fica de fora
+    it('2026-09-06', 'Queijo', 'Mercado Sol', 50, 80), it('2026-10-06', 'Queijo', 'Mercado Sol', 140, 80)      // +180%: embalagem diferente, descartado
+  ];
+  const inf = inflacaoDe(itens, '2026-10', 3);
+  const porMes = Object.fromEntries(inf.serie.map((s) => [s.mes, s]));
+  perto(porMes['2026-09'].variacao, 10, 'set: só o arroz (+10%) — café não comprado não entra');
+  igual(porMes['2026-09'].produtos, 1);
+  perto(porMes['2026-10'].variacao, 10, 'out: arroz 0% e café +20% (contra agosto, carregado) com pesos iguais');
+  perto(inf.acum3.variacao, 21, '1,10 × 1,10 encadeado');
+  const cafe = inf.linhas.find((l) => l.produto === 'Café');
+  igual(cafe.anterior.mes, '2026-08');
+  perto(cafe.varAnterior, 20);
+  igual([inf.semTamanho, inf.descartados], [1, 1], 'produto sem tamanho e salto implausível ficam fora');
+  ok(!inf.linhas.some((l) => l.produto === 'Bala'), 'sem tamanho não aparece na lista');
+  igual(inf.linhas.find((l) => l.produto === 'Queijo').varAnterior, null, 'salto implausível não vira "maior alta"');
+});
+
+teste('app: "não vem este mês" tira a previsão só do mês atual', () => {
+  const mes = estadoFicticio();
+  estado.padroes = [{ tipo: 'fixa', chave: 'fixa:Moradia|Condomínio', categoria: 'Moradia', subcategoria: 'Condomínio', valor: 530, dia: 28, presenca: '12/12' }];
+  igual(pendentesDoMes(agregadosAtuais()).length, 1);
+  estado.t.ajustes.set('A1', { id: 'A1', mes: C.somarMeses(mes, -1), chave: 'fixa:Moradia|Condomínio', acao: 'ignorar' });
+  igual(pendentesDoMes(agregadosAtuais()).length, 1, 'ajuste de outro mês não vale');
+  estado.t.ajustes.set('A2', { id: 'A2', mes, chave: 'fixa:Moradia|Condomínio', acao: 'ignorar' });
+  igual(pendentesDoMes(agregadosAtuais()).length, 0);
+});
+
+teste('app: assistente entende período, categoria, forma e recusa renda', () => {
+  estadoFicticio();
+  const mes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()).slice(0, 7);
+  let q = interpretar('Quanto gastei com mercado este mês?');
+  igual([q.intencao, q.categoria, q.subcategoria, q.mes_inicio], ['total', 'Alimentação', 'Mercado', mes]);
+  q = interpretar('paguei a conta de luz de janeiro?');
+  igual([q.intencao, q.subcategoria, q.mes_inicio.slice(5)], ['pagou', 'Luz', '01']);
+  ok(q.mes_inicio <= mes, 'janeiro sem ano = o último janeiro');
+  igual(interpretar('quanto saiu de pix no mês passado').forma, 'Pix');
+  igual(interpretar('quanto saiu de pix no mês passado').mes_inicio, C.somarMeses(mes, -1));
+  igual(interpretar('qual o meu salário?').intencao, 'fora_do_escopo');
+  igual(interpretar('quanto paguei de imposto').intencao, 'fora_do_escopo');
+  igual(executar({ intencao: 'fora_do_escopo' }).tipo, 'recusa');
+  igual(executar(interpretar('quanto gastei com mercado este mês')).texto.indexOf('R$') > 0, true);
+});
