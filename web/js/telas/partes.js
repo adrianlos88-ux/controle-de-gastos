@@ -13,8 +13,10 @@ export function linhaLancamento(l) {
         l._local ? h('span', { class: 'etiqueta' }, l._local === 'excluido' ? 'excluindo…' : 'a enviar') : null),
       h('span', { class: 'linha-lanc-meta' },
         h('span', { class: 'bolinha', style: { background: corCategoria(l.categoria) } }),
-        l.categoria + ' › ' + l.subcategoria + ' · ' + (l.origem || '') + ' · ' + dataBR(l.data))),
-    h('span', { class: 'linha-lanc-valor' + (l.valor < 0 ? ' credito' : '') }, v(l.valor)));
+        l.categoria + ' › ' + l.subcategoria + (l.origem ? ' · ' + l.origem : ''))),
+    h('span', { class: 'linha-lanc-direita' },
+      h('span', { class: 'linha-lanc-valor' + (l.valor < 0 ? ' credito' : '') }, v(l.valor)),
+      h('span', { class: 'linha-lanc-data' }, dataBR(l.data).slice(0, 5) + (String(l.data).slice(0, 4) !== String(new Date().getFullYear()) ? '/' + String(l.data).slice(2, 4) : ''))));
 }
 
 export function linhaPendente(p, mes) {

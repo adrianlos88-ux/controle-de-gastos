@@ -111,3 +111,38 @@ export function botaoAcao(texto, acao, classe) {
   });
   return b;
 }
+
+/** Abre a câmera (camera: true) ou o seletor de arquivos. O input fica invisível mas não "display:none" (alguns Android
+ * ignoram o clique em input oculto). Se a câmera não abrir em 3 s (permissão de câmera negada ao navegador, comum no
+ * Android), avisa o que liberar e sugere a galeria — antes o toque simplesmente não fazia nada (relato de 11/12/2026). */
+export function escolherArquivos(opcoes) {
+  opcoes = opcoes || {};
+  return new Promise((ok) => {
+    const inp = h('input', { type: 'file', accept: opcoes.accept || 'image/*', multiple: !!opcoes.multiple,
+      capture: opcoes.camera ? 'environment' : null, class: 'arquivo-invisivel', tabindex: '-1', 'aria-hidden': 'true' });
+    let abriu = false, fim = false;
+    const marcar = () => { abriu = true; };
+    const terminar = (lista) => {
+      if (fim) return;
+      fim = true;
+      window.removeEventListener('blur', marcar);
+      document.removeEventListener('visibilitychange', marcar);
+      inp.remove();
+      ok(lista);
+    };
+    window.addEventListener('blur', marcar);
+    document.addEventListener('visibilitychange', marcar);
+    inp.addEventListener('change', () => terminar(Array.from(inp.files || [])));
+    inp.addEventListener('cancel', () => terminar([]));
+    document.body.appendChild(inp);
+    inp.click();
+    if (opcoes.camera) {
+      setTimeout(() => {
+        if (abriu || fim) return;
+        avisar(/Android/i.test(navigator.userAgent)
+          ? 'A câmera não abriu. Libere a câmera para o navegador: Configurações do Android → Apps → Chrome → Permissões → Câmera → Permitir. Ou use "Escolher da galeria".'
+          : 'A câmera não abriu. Verifique a permissão de câmera do navegador ou use "Escolher da galeria".', 'erro');
+      }, 3000);
+    }
+  });
+}

@@ -138,7 +138,8 @@ export function lancamentosDoMes(mes, cat) {
 }
 
 export function ultimosLancamentos(n) {
-  return visiveis('lancamentos').slice().sort((a, b) => String(b.lancadoEm || b.data).localeCompare(String(a.lancadoEm || a.data))).slice(0, n);
+  // sempre pela data da despesa (melhoria de 10/12/2026); empate: o lançado por último primeiro
+  return visiveis('lancamentos').slice().sort((a, b) => String(b.data).localeCompare(String(a.data)) || String(b.lancadoEm).localeCompare(String(a.lancadoEm))).slice(0, n);
 }
 
 // ───────────────────────── Preços, compras e inflação (RF-31 a RF-33) ─────────────────────────

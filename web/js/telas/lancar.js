@@ -3,7 +3,7 @@
 import { h, adicionar, v, moeda, hoje, dataBR, dataHoraBR, novoId, corCategoria, limpar, numero, mesCurto } from '../util.js';
 import { estado, salvar, excluir, pode, souMestre, visiveis, taxIdx, nomePessoa, guardarArquivo, acao, sincronizar } from '../dados.js';
 import { categoriasApp, mediasMensaisAtuais, compararComMesAnterior, possivelDuplicata } from '../calc.js';
-import { abrirFolha, confirmar, avisar, campo, seletor, entrada, interruptor, botaoAcao } from '../ui.js';
+import { abrirFolha, confirmar, avisar, campo, seletor, entrada, interruptor, botaoAcao, escolherArquivos } from '../ui.js';
 import { icone } from '../icones.js';
 import { comprimir } from '../leitura/imagem.js';
 import { lerQR, interpretarQR } from '../leitura/qr.js';
@@ -11,15 +11,6 @@ import { lerTexto, interpretarCupom } from '../leitura/ocr.js';
 import { iaDisponivel, casaTemIa, lerNotaComIA } from '../ia.js';
 
 const C = window.Comum;
-
-function escolherArquivos(opcoes) {
-  return new Promise((ok) => {
-    const inp = h('input', { type: 'file', accept: opcoes.accept || 'image/*', multiple: !!opcoes.multiple, capture: opcoes.camera ? 'environment' : null, class: 'oculto' });
-    inp.addEventListener('change', () => { ok(Array.from(inp.files || [])); inp.remove(); });
-    document.body.appendChild(inp);
-    inp.click();
-  });
-}
 
 function folhaProgresso(texto) {
   let el;
@@ -36,7 +27,8 @@ export function abrirLancar(pre) {
       icone(ic, 26), h('span', null, h('strong', null, titulo), h('br'), h('span', { class: 'texto-suave' }, sub)));
     adicionar(corpo, 
       opcao('qr', 'Ler o QR code da nota', 'guarda a chave e o link da SEFAZ e avisa se a nota já foi lançada', fluxoQR),
-      opcao('camera', 'Fotografar a nota', 'uma ou mais fotos (notas longas)', fluxoFotos),
+      opcao('camera', 'Fotografar a nota', 'uma ou mais fotos (notas longas)', () => fluxoFotos(null, true)),
+      opcao('documento', 'Escolher foto da galeria', 'foto já tirada ou print do cupom', () => fluxoFotos(null, false)),
       opcao('teclado', 'Digitar a chave de 44 dígitos', 'quando o QR está apagado', fluxoChave),
       opcao('lapis', 'Lançar à mão', 'Pix, dinheiro, gasto sem nota', () => abrirFormulario({})));
   });
@@ -68,10 +60,10 @@ async function fluxoQR() {
   } catch (e) { p.fechar(); avisar(e.message || 'Falha ao ler a foto.', 'erro'); }
 }
 
-async function fluxoFotos(iniciais) {
+async function fluxoFotos(iniciais, camera) {
   const fotos = iniciais ? iniciais.slice() : [];
   if (!fotos.length) {
-    const arqs = await escolherArquivos({ camera: true, multiple: true });
+    const arqs = await escolherArquivos({ camera: camera !== false, multiple: true });
     if (!arqs.length) return;
     for (const a of arqs) fotos.push(await comprimir(a));
   }
@@ -92,11 +84,14 @@ function escolherLeitura(fotos, extra) {
     };
     desenhar();
     corpo.appendChild(miniaturas);
-    corpo.appendChild(h('button', { class: 'btn btn-secundario', type: 'button', onclick: async () => {
-      const arqs = await escolherArquivos({ camera: true, multiple: true });
+    const mais = (camera) => async () => {
+      const arqs = await escolherArquivos({ camera, multiple: true });
       for (const a of arqs) fotos.push(await comprimir(a));
       desenhar();
-    } }, '+ Adicionar outra foto (nota longa)'));
+    };
+    corpo.appendChild(h('div', { class: 'linha-botoes' },
+      h('button', { class: 'btn btn-secundario', type: 'button', onclick: mais(true) }, '+ Outra foto (nota longa)'),
+      h('button', { class: 'btn btn-fantasma', type: 'button', onclick: mais(false) }, '+ Da galeria')));
     const acoes = h('div', { class: 'lista-acoes' });
     const outros = (estado.casa && estado.casa.comIa || []).filter((n) => n !== (estado.pessoa && estado.pessoa.nome));
     // "IA vinculada" é por aparelho: quem tem IA só no computador (Claude Code com a assinatura) deixa a foto lá para transcrever

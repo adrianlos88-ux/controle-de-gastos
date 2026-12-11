@@ -1,6 +1,6 @@
 /* Início do app: carrega dados do aparelho, monta a casca (topo + abas) e troca de tela pelo endereço (#/tela). */
 import { CONFIG } from './config.js';
-import { estado, carregar, assinar, sincronizar, definirPreferencia, souMestre } from './dados.js';
+import { estado, carregar, assinar, sincronizar, definirPreferencia, souMestre, pode } from './dados.js';
 import { h, adicionar, limpar, dataHoraBR, iniciais } from './util.js';
 import { icone } from './icones.js';
 import * as inicio from './telas/inicio.js';
@@ -79,7 +79,9 @@ function abas(ativa) {
   return h('nav', { class: 'abas', 'aria-label': 'Navegação' },
     item('inicio', 'Início', 'casa'), item('mensal', 'Mensal', 'grafico'),
     h('button', { class: 'aba aba-lancar', type: 'button', 'aria-label': 'Lançar gasto', onclick: () => abrirLancar() }, icone('mais')),
-    item('compras', 'Compras', 'carrinho'), item('assistente', 'Assistente', 'balao'));
+    // o que a pessoa não pode ver nem aparece (melhoria de 10/12/2026)
+    pode('compras_ver') || pode('precos_ver') ? item('compras', 'Compras', 'carrinho') : null,
+    pode('assistente_usar') ? item('assistente', 'Assistente', 'balao') : null);
 }
 
 function avisosFaixa() {

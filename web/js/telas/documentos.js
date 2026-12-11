@@ -2,7 +2,7 @@
  * leitura de extrato/fatura/holerite com IA vinculada → revisão → lançamentos (com conciliação, RF-26). */
 import { h, v, moeda, dataBR, dataHoraBR, limpar, hoje, base64ParaBlob } from '../util.js';
 import { estado, pode, souMestre, visiveis, guardarArquivo, acao, salvar, nomePessoa, sincronizar } from '../dados.js';
-import { cartao, vazio, abrirFolha, confirmar, avisar, seletor, botaoAcao, interruptor, campo, entrada } from '../ui.js';
+import { cartao, vazio, abrirFolha, confirmar, avisar, seletor, botaoAcao, interruptor, campo, entrada, escolherArquivos } from '../ui.js';
 import { verDocumento } from './lancar.js';
 import { iaDisponivel, lerDocumentoComIA } from '../ia.js';
 import { categoriasApp } from '../calc.js';
@@ -40,16 +40,13 @@ export function render(raiz) {
   });
   if (!docs.length) raiz.appendChild(vazio('Nenhum documento ainda.'));
   if (!iaDisponivel() && podeEnviar.some((t) => t !== 'nota')) {
-    raiz.appendChild(h('p', { class: 'nota' }, 'Extratos, faturas e holerites enviados ficam "aguardando leitura". A leitura automática usa a IA de quem tiver uma vinculada (Configurações). Sem IA, os lançamentos podem ser feitos à mão ou direto na planilha.'));
+    if (tipos.some((t) => t !== 'nota')) raiz.appendChild(h('p', { class: 'nota' }, 'Extratos, faturas e holerites enviados ficam "aguardando leitura". A leitura automática usa a IA de quem tiver uma vinculada (Configurações). Sem IA, os lançamentos podem ser feitos à mão ou direto na planilha.'));
   }
 }
 
-function escolherArquivo() {
-  return new Promise((ok) => {
-    const inp = h('input', { type: 'file', accept: 'application/pdf,image/*', class: 'oculto' });
-    inp.addEventListener('change', () => { ok(inp.files && inp.files[0]); inp.remove(); });
-    document.body.appendChild(inp); inp.click();
-  });
+async function escolherArquivo() {
+  const [arq] = await escolherArquivos({ accept: 'application/pdf,image/*' });
+  return arq;
 }
 
 async function enviar(tipo) {

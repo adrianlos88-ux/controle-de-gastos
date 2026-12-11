@@ -16,7 +16,7 @@ export function render(raiz) {
   const t = C.normalizar(filtro.texto);
   const lista = visiveis('lancamentos').filter((l) => (!filtro.mes || C.mesDe(l.data) === filtro.mes) &&
     (!t || C.normalizar([l.descricao, l.estabelecimento, l.categoria, l.subcategoria, l.observacoes].join(' ')).indexOf(t) >= 0))
-    .sort((a, b) => String(b.data).localeCompare(String(a.data)));
+    .sort((a, b) => String(b.data).localeCompare(String(a.data)) || String(b.lancadoEm).localeCompare(String(a.lancadoEm)));
   if (!lista.length) { raiz.appendChild(vazio('Nenhum lançamento encontrado.')); return; }
   const total = lista.reduce((a, l) => a + (Number(l.valor) || 0), 0);
   raiz.appendChild(cartao(null, h('div', { class: 'secao-cab' }, h('h3', null, lista.length + ' lançamento(s)'), v(total)),
