@@ -5,7 +5,7 @@ import { interpretarCupom } from '/web/js/leitura/ocr.js';
 import { interpretarQR } from '/web/js/leitura/qr.js';
 import { dividirNota } from '/web/js/telas/lancar.js';
 import { estado } from '/web/js/dados.js';
-import { agregadosAtuais, totaisMes, metas, pendentesDoMes, possivelDuplicata, mediasMensais, compararComMesAnterior, inflacaoDe } from '/web/js/calc.js';
+import { agregadosAtuais, totaisMes, metas, pendentesDoMes, possivelDuplicata, mediasMensais, compararComMesAnterior, inflacaoDe, ondeComprar } from '/web/js/calc.js';
 import { interpretar, executar } from '/web/js/assistente-motor.js';
 
 const C = window.Comum;
@@ -88,6 +88,18 @@ function estadoFicticio() {
   ['lancamentos', 'metas', 'ajustes', 'itens'].forEach((t) => { estado.t[t] = new Map(); });
   return mes;
 }
+
+teste('app: estratégia de compra compara tudo numa loja, 2 lojas e cada item no mais barato', () => {
+  const mes = estadoFicticio();
+  const d = mes + '-01';
+  const pr = [['Arroz', 'A', 20], ['Arroz', 'B', 25], ['Arroz', 'C', 18], ['Café', 'A', 30], ['Café', 'B', 22], ['Leite', 'A', 5], ['Leite', 'B', 6], ['Leite', 'C', 4.5]];
+  pr.forEach(([p, l, v], i) => estado.t.itens.set('I' + i, { id: 'I' + i, data: d, produto: p, estabelecimento: l, quantidade: 1, valorTotal: v }));
+  const r = ondeComprar([{ item: 'Arroz' }, { item: 'Café' }, { item: 'Leite' }]);
+  const e = r.estrategia;
+  igual([e.uma.lojas[0].loja, e.uma.total], ['B', 53], 'B tem os 3 itens e é a mais barata entre as completas');
+  igual([e.par.total, e.par.economia], [44.5, 8.5], 'par B+C: café na B, arroz e leite na C');
+  igual(e.cadaItem, null, 'com 3 lojas não fica mais barato que o melhor par');
+});
 
 teste('app: totais somam pendências locais e nunca mostram categoria negativa (RF-42)', () => {
   const mes = estadoFicticio();
@@ -183,4 +195,23 @@ teste('app: assistente entende período, categoria, forma e recusa renda', () =>
   igual(interpretar('quanto paguei de imposto').intencao, 'fora_do_escopo');
   igual(executar({ intencao: 'fora_do_escopo' }).tipo, 'recusa');
   igual(executar(interpretar('quanto gastei com mercado este mês')).texto.indexOf('R$') > 0, true);
+});
+
+teste('app: assistente lembra a pergunta anterior (e em outubro? quais foram? e no restaurante?)', () => {
+  estadoFicticio();
+  const q1 = interpretar('quanto gastei com mercado em outubro?');
+  igual([q1.subcategoria, q1.mes_inicio.slice(5)], ['Mercado', '10']);
+  const q2 = interpretar('e em novembro?', q1);
+  igual([q2.intencao, q2.subcategoria, q2.mes_inicio.slice(5)], ['total', 'Mercado', '11'], 'troca só o mês');
+  const q3 = interpretar('quais foram?', q2);
+  igual([q3.intencao, q3.subcategoria, q3.mes_inicio], ['listar', 'Mercado', q2.mes_inicio], 'lista o que acabou de somar');
+  const q4 = interpretar('e no restaurante?', q2);
+  igual([q4.subcategoria, q4.mes_inicio], ['Restaurante', q2.mes_inicio], 'troca só a categoria');
+  const q5 = interpretar('quanto paguei de pix em janeiro', q2);
+  igual([q5.forma, q5.subcategoria, q5.mes_inicio.slice(5)], ['Pix', '', '01'], 'pergunta completa nova não herda nada');
+  const hj = interpretar('quanto gastei hoje');
+  ok(hj.dia_inicio && hj.dia_inicio === hj.dia_fim, 'hoje');
+  igual(interpretar('gastei mais que o mês passado com mercado?').intencao, 'comparar');
+  ok(/contra/.test(executar(interpretar('comparar mercado deste mês')).texto), 'comparação responde os dois meses');
+  igual(interpretar('quanto foi de lanche este mês').subcategoria, 'Restaurante');
 });

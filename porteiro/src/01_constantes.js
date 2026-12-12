@@ -2,8 +2,8 @@
  * Cada coluna: [campo, rótulo no cabeçalho, tipo, nuclear?]
  * tipo: t=texto, n=número, i=inteiro, d=data (AAAA-MM-DD), dh=data e hora (ISO), b=sim/não
  * nuclear = entra na assinatura que detecta edição manual feita na planilha. */
-var PORTEIRO_VERSAO = '1.1.1';
-var ESQUEMA_VERSAO = 2; // 2 (08/12/2026): abas Holerites, Entrada de Despesas e Melhorias; "IA vinculada" por aparelho
+var PORTEIRO_VERSAO = '1.2.0';
+var ESQUEMA_VERSAO = 3; // 2 (08/12/2026): abas Holerites, Entrada de Despesas e Melhorias; "IA vinculada" por aparelho · 3 (12/12/2026): metas com histórico (coluna "Vale desde")
 
 var ABAS = {
   lancamentos: { nome: 'Lançamentos', prefixo: 'L', colunas: [
@@ -34,6 +34,7 @@ var ABAS = {
     ['id', 'ID', 't', 0], ['versao', 'Versão', 'i', 0], ['seq', 'Seq', 'i', 0], ['hash', 'Assinatura', 't', 0]] },
   metas: { nome: 'Metas', prefixo: 'M', colunas: [
     ['categoria', 'Categoria', 't', 1], ['subcategoria', 'Subcategoria', 't', 1], ['valor', 'Meta mensal (R$)', 'n', 1],
+    ['desde', 'Vale desde (mês)', 't', 1], // AAAA-MM; vazio = desde sempre. A meta de um mês é a de "desde" mais recente até ele
     ['alteradoPor', 'Alterado por', 't', 0], ['alteradoEm', 'Alterado em', 'dh', 0], ['id', 'ID', 't', 0],
     ['versao', 'Versão', 'i', 0], ['seq', 'Seq', 'i', 0], ['hash', 'Assinatura', 't', 0]] },
   compras: { nome: 'Compras', prefixo: 'C', colunas: [
@@ -48,6 +49,7 @@ var ABAS = {
     ['id', 'ID', 't', 0], ['tipo', 'Tipo', 't', 1], ['nome', 'Nome', 't', 1], ['arquivo', 'Arquivo (Drive)', 't', 0],
     ['enviadoPor', 'Enviado por', 't', 0], ['enviadoEm', 'Enviado em', 'dh', 0], ['status', 'Status', 't', 1],
     ['lancamentos', 'Lançamentos gerados', 'i', 1], ['observacoes', 'Observações', 't', 1], ['apagadoEm', 'Apagado em', 'dh', 0],
+    ['competencia', 'Mês de referência', 't', 1], // AAAA-MM: extrato = mês do período, fatura = mês do vencimento, holerite = competência
     ['versao', 'Versão', 'i', 0], ['seq', 'Seq', 'i', 0], ['hash', 'Assinatura', 't', 0]] },
   // Holerites completos (renda): só vão ao aparelho de quem tem "Holerites completos: ver" (padrão: só o mestre)
   holerites: { nome: 'Holerites', prefixo: 'H', colunas: [

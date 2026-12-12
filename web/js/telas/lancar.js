@@ -7,7 +7,7 @@ import { abrirFolha, confirmar, avisar, campo, seletor, entrada, interruptor, bo
 import { icone } from '../icones.js';
 import { comprimir } from '../leitura/imagem.js';
 import { lerQR, interpretarQR } from '../leitura/qr.js';
-import { lerTexto, interpretarCupom } from '../leitura/ocr.js';
+import { lerCupom } from '../leitura/ocr.js';
 import { iaDisponivel, casaTemIa, lerNotaComIA } from '../ia.js';
 
 const C = window.Comum;
@@ -26,8 +26,7 @@ export function abrirLancar(pre) {
     const opcao = (ic, titulo, sub, fn) => h('button', { class: 'opcao-grande', type: 'button', onclick: () => { fechar(); fn(); } },
       icone(ic, 26), h('span', null, h('strong', null, titulo), h('br'), h('span', { class: 'texto-suave' }, sub)));
     adicionar(corpo, 
-      opcao('qr', 'Ler o QR code da nota', 'guarda a chave e o link da SEFAZ e avisa se a nota já foi lançada', fluxoQR),
-      opcao('camera', 'Fotografar a nota', 'uma ou mais fotos (notas longas)', () => fluxoFotos(null, true)),
+      opcao('camera', 'Fotografar a nota', 'pega o QR code sozinho; uma ou mais fotos (nota longa)', () => fluxoFotos(null, true)),
       opcao('documento', 'Escolher foto da galeria', 'foto já tirada ou print do cupom', () => fluxoFotos(null, false)),
       opcao('teclado', 'Digitar a chave de 44 dígitos', 'quando o QR está apagado', fluxoChave),
       opcao('lapis', 'Lançar à mão', 'Pix, dinheiro, gasto sem nota', () => abrirFormulario({})));
@@ -42,32 +41,33 @@ function notaJaLancada(chave) {
   return chave ? visiveis('lancamentos').find((l) => String(l.observacoes || '').indexOf(chave) >= 0) : null;
 }
 
-async function fluxoQR() {
-  const [arq] = await escolherArquivos({ camera: true });
-  if (!arq) return;
-  const p = folhaProgresso('Procurando o QR code na foto…');
-  try {
-    const foto = await comprimir(arq);
-    const qr = interpretarQR(await lerQR(arq));
-    p.fechar();
-    const vc = qr ? C.validarChave(qr.chave) : null;
-    const chave = vc && vc.ok ? vc : null;
-    if (!qr) avisar('Não achei o QR code nessa foto. Sigo com a leitura da própria foto.');
-    const dup = notaJaLancada(chave && chave.chave);
-    if (dup && !(await confirmar('Esta nota já foi lançada em ' + dataBR(dup.data) + ' (' + dup.descricao + ', ' + moeda(dup.valor) + '). Lançar de novo?', { ok: 'Lançar de novo', titulo: 'Nota repetida' }))) return;
-    const url = qr ? qr.url.replace(/^http:\/\//i, 'https://') : '';
-    escolherLeitura([foto], { chave, urlSefaz: SITES_SEFAZ.test(url) ? url : '' });
-  } catch (e) { p.fechar(); avisar(e.message || 'Falha ao ler a foto.', 'erro'); }
-}
-
+/** Foto e QR num passo só (melhoria de 10/12/2026): a foto é a nota; o QR, se aparecer em alguma foto, dá a chave
+ * (evita lançar duas vezes), o CNPJ e o link da nota oficial. Se não achar QR, segue só com a foto, sem perguntar. */
 async function fluxoFotos(iniciais, camera) {
   const fotos = iniciais ? iniciais.slice() : [];
+  const originais = [];
   if (!fotos.length) {
     const arqs = await escolherArquivos({ camera: camera !== false, multiple: true });
     if (!arqs.length) return;
-    for (const a of arqs) fotos.push(await comprimir(a));
+    const p = folhaProgresso('Preparando as fotos e procurando o QR code…');
+    try {
+      for (const a of arqs) { originais.push(a); fotos.push(await comprimir(a)); }
+    } finally { p.fechar(); }
   }
-  escolherLeitura(fotos, {});
+  let extra = {};
+  for (const arq of (originais.length ? originais : fotos).slice().reverse()) { // o QR costuma estar no fim da nota
+    let qr = null;
+    try { qr = interpretarQR(await lerQR(arq)); } catch (e) { qr = null; }
+    if (!qr) continue;
+    const vc = C.validarChave(qr.chave);
+    const url = qr.url.replace(/^http:\/\//i, 'https://');
+    extra = { chave: vc && vc.ok ? vc : null, urlSefaz: SITES_SEFAZ.test(url) ? url : '' };
+    break;
+  }
+  const dup = notaJaLancada(extra.chave && extra.chave.chave);
+  if (dup && !(await confirmar('Esta nota já foi lançada em ' + dataBR(dup.data) + ' (' + dup.descricao + ', ' + moeda(dup.valor) + '). Lançar de novo?', { ok: 'Lançar de novo', titulo: 'Nota repetida' }))) return;
+  if (extra.chave) avisar('QR code lido: chave da nota guardada.');
+  escolherLeitura(fotos, extra);
 }
 
 function escolherLeitura(fotos, extra) {
@@ -119,8 +119,7 @@ function escolherLeitura(fotos, extra) {
     if (!iaDisponivel()) {
       acoes.appendChild(botaoAcao(casaTemIa() ? 'Ler aqui mesmo (OCR, menos preciso)' : 'Ler a foto (OCR — confira os valores)', async (b) => {
         if (!fotos.length) throw new Error('Tire pelo menos uma foto.');
-        const texto = await lerTexto(fotos, (st, pr) => { b.textContent = 'Lendo… ' + Math.round(pr * 100) + '%'; });
-        const nota = interpretarCupom(texto);
+        const { texto, nota } = await lerCupom(fotos, (st, pr) => { b.textContent = (pr < 0.35 ? 'Preparando o leitor… ' : 'Lendo… ') + Math.round(pr * 100) + '%'; });
         fechar();
         abrirFormulario({ nota, fotos, fonte: 'foto lida por OCR (confira)', textoOcr: texto, chave: extra.chave, urlSefaz: extra.urlSefaz });
       }, casaTemIa() ? 'btn-secundario' : 'btn-primario'));

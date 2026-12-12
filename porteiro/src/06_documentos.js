@@ -14,6 +14,14 @@ function pastaDoTipo(tipo) {
   return DriveApp.getFolderById(id);
 }
 
+/** Padrão de nome do Adrian nas pastas (12/12/2026): "AA,MM" + complemento opcional ("26,03 plr", "26,06 - ferias").
+ * Vale para extrato, fatura e holerite com mês de referência, mesmo que o arquivo tenha vindo com outro nome. */
+function nomePadrao(tipo, competencia, complemento, mime) {
+  if (['extrato', 'fatura', 'holerite'].indexOf(tipo) < 0 || !/^\d{4}-(0[1-9]|1[0-2])$/.test(competencia || '')) return '';
+  var c = Comum.limitarTexto(complemento, 30).replace(/[\\/:*?"<>|,\u0000-\u001F]+/g, ' ').trim();
+  return competencia.slice(2, 4) + ',' + competencia.slice(5, 7) + (c ? ' - ' + c : '') + ({ 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic' }[mime] || '');
+}
+
 function nomeArquivoSeguro(nome, mime) {
   var ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'application/pdf': '.pdf' }[mime] || '';
   var base = Comum.limitarTexto(nome, 80).replace(/[\\/:*?"<>|\u0000-\u001F]+/g, '_').replace(/\.[A-Za-z0-9]{1,5}$/, '');
@@ -54,7 +62,8 @@ function acaoDocumentoEnviar(ctx, d) {
   try { bytes = Utilities.base64Decode(d.base64); } catch (e) { throw erro('entrada_invalida', 'Arquivo corrompido.'); }
   exigir(bytes.length <= LIMITES.arquivoMax, 'entrada_invalida', 'Arquivo grande demais (máximo 10 MB).');
   exigir(conteudoConfere(bytes, d.mime), 'entrada_invalida', 'O conteúdo do arquivo não confere com o tipo informado.');
-  var nome = nomeArquivoSeguro(d.nome, d.mime);
+  var competencia = /^\d{4}-(0[1-9]|1[0-2])$/.test(d.competencia || '') ? d.competencia : '';
+  var nome = nomePadrao(d.tipo, competencia, d.complemento, d.mime) || nomeArquivoSeguro(d.nome, d.mime);
   return comCadeado(function () {
     var tab = new Tabela('documentos');
     var existente = tab.porId(d.id);
@@ -64,7 +73,7 @@ function acaoDocumentoEnviar(ctx, d) {
     }
     var arquivo = pastaDoTipo(d.tipo).createFile(Utilities.newBlob(bytes, d.mime, nome));
     var doc = { id: d.id, tipo: d.tipo, nome: nome, arquivo: arquivo.getId(), enviadoPor: ctx.email, enviadoEm: agoraISO(),
-      status: status, lancamentos: 0, observacoes: Comum.limitarTexto(d.observacoes, 300), apagadoEm: '', versao: 1, seq: proximoSeq() };
+      status: status, lancamentos: 0, observacoes: Comum.limitarTexto(d.observacoes, 300), apagadoEm: '', competencia: competencia, versao: 1, seq: proximoSeq() };
     tab.normalizar(doc);
     doc.hash = tab.assinatura(doc);
     tab.inserir([doc]);
@@ -216,6 +225,7 @@ function backupAntesDeLote(motivo) {
 
 /** Gatilho diário: backup, aparar o registro. */
 function rotinaDiaria() {
+  try { conferirDocumentosDoMes(); } catch (e) { registrar('', 'conferir_documentos', 'erro', String(e && e.message || e)); }
   comCadeado(function () {
     fazerBackup('diário');
     var sh = planilha().getSheetByName(ABAS.registro.nome);
@@ -224,4 +234,25 @@ function rotinaDiaria() {
       if (excesso > 0) sh.deleteRows(2, excesso);
     }
   });
+}
+
+/** Melhoria de 12/12/2026: a partir do dia 11, confere se já chegaram o extrato e o holerite do mês anterior; se faltar,
+ * avisa o mestre por e-mail todo dia até aparecer. Automático, sem IA. */
+function conferirDocumentosDoMes() {
+  var hoje = hojeISO(), dia = Number(hoje.slice(8, 10));
+  if (dia < 11) return;
+  var ref = Comum.somarMeses(hoje.slice(0, 7), -1);
+  var docs = new Tabela('documentos').ler().filter(function (d) { return d.status !== 'apagado'; });
+  var tem = function (tipo) {
+    return docs.some(function (d) { return d.tipo === tipo && (d.competencia === ref || (!d.competencia && String(d.enviadoEm || '').slice(0, 7) >= hoje.slice(0, 7))); });
+  };
+  var faltam = ['extrato', 'holerite'].filter(function (t) { return !tem(t); });
+  if (!faltam.length) return;
+  var nomes = { extrato: 'o extrato bancário', holerite: 'o holerite' };
+  var mes = ref.slice(5, 7) + '/' + ref.slice(0, 4);
+  var link = urlApp() ? urlApp() + '#/documentos' : '';
+  MailApp.sendEmail({ to: emailMestre(), subject: 'Controle de gastos: falta ' + faltam.map(function (t) { return nomes[t]; }).join(' e ') + ' de ' + mes,
+    body: 'Ainda não chegou ' + faltam.map(function (t) { return nomes[t]; }).join(' nem ') + ' de ' + mes + '. Envie pelo app (Mais → Documentos)' +
+      (link ? ': ' + link : '') + '.\n\nEste aviso se repete todo dia a partir do dia 11 até o documento aparecer.' });
+  registrar('', 'conferir_documentos', 'aviso', 'faltam ' + faltam.join(', ') + ' de ' + ref);
 }

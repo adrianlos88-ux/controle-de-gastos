@@ -74,7 +74,7 @@
     igual(r.tabelas.lancamentos.ids.length, 1, 'dados preservados');
     ok(linhasAba(conta.estado, 'Melhorias')[0].indexOf('Melhoria') >= 0, 'aba nova criada');
     ok(linhasAba(conta.estado, '_Sessões')[0].indexOf('IA vinculada') >= 0, 'coluna nova criada');
-    igual(N.rodar(conta.estado, "config('versao_esquema')"), '2');
+    igual(N.rodar(conta.estado, "config('versao_esquema')"), String(N.rodar(conta.estado, 'ESQUEMA_VERSAO')));
   });
 
   teste('porteiro: erro interno não vaza detalhes técnicos para o app', async () => {
@@ -255,6 +255,41 @@
     igual(r.resultados[0].status, 'recusado', 'sem permissão de lançar');
     const reg = JSON.stringify(linhasAba(conta.estado, 'Registro'));
     ok(reg.includes('permissoes_alteradas') && reg.includes('Lançamentos dos outros: editar LIGADO'), 'alteração de permissão registrada (RF-07e)');
+  });
+
+  teste('porteiro: documento com mês de referência ganha o nome padrão "AA,MM"; dia 11 avisa o que falta', async () => {
+    const conta = await N.novaConta();
+    const PDF = btoa('%PDF-1.4 teste 123456');
+    let r = sucesso(N.pedido(conta.estado, 'documento_enviar', { id: novoId('D'), tipo: 'holerite', nome: 'Recibo_pagamento_xyz.pdf', mime: 'application/pdf', base64: PDF, competencia: '2026-03', complemento: 'plr' }, conta.sessaoMestre));
+    igual([r.documento.nome, r.documento.competencia], ['26,03 - plr.pdf', '2026-03']);
+    r = sucesso(N.pedido(conta.estado, 'documento_enviar', { id: novoId('D'), tipo: 'fatura', nome: 'fatura.pdf', mime: 'application/pdf', base64: PDF, competencia: '2026-12' }, conta.sessaoMestre));
+    igual(r.documento.nome, '26,12.pdf');
+    r = sucesso(N.pedido(conta.estado, 'documento_enviar', { id: novoId('D'), tipo: 'nota', nome: 'nota_x.jpg', mime: 'image/jpeg', base64: JPEG, competencia: '2026-12' }, conta.sessaoMestre));
+    igual(r.documento.nome, 'nota_x.jpg', 'nota mantém o nome');
+    const dia = Number(HOJE.slice(8, 10));
+    conta.estado.emails.length = 0;
+    N.rodar(conta.estado, 'conferirDocumentosDoMes()');
+    if (dia >= 11) {
+      ok(conta.estado.emails.length === 1 && /extrato/.test(conta.estado.emails[0].subject) && /holerite/.test(conta.estado.emails[0].subject), 'avisa extrato e holerite faltando');
+      const ref = C.somarMeses(MES, -1);
+      ['extrato', 'holerite'].forEach((t) => sucesso(N.pedido(conta.estado, 'documento_enviar', { id: novoId('D'), tipo: t, nome: 'x.pdf', mime: 'application/pdf', base64: PDF, competencia: ref }, conta.sessaoMestre)));
+      conta.estado.emails.length = 0;
+      N.rodar(conta.estado, 'conferirDocumentosDoMes()');
+      igual(conta.estado.emails.length, 0, 'com os dois enviados, para de avisar');
+    } else igual(conta.estado.emails.length, 0, 'antes do dia 11 não avisa');
+  });
+
+  teste('porteiro: metas guardam histórico (cada mês herda; mudar vale a partir do mês)', async () => {
+    const conta = await N.novaConta();
+    let r = sucesso(sync(conta.estado, conta.sessaoMestre, [op('metas', 'criar', novoId('M'), { categoria: 'Alimentação', subcategoria: '', valor: 2000, desde: '' })]));
+    r = sucesso(sync(conta.estado, conta.sessaoMestre, [op('metas', 'criar', novoId('M'), { categoria: 'Alimentação', subcategoria: '', valor: 2500, desde: '2026-12' })]));
+    igual(r.resultados[0].status, 'ok');
+    const lista = r.tabelas.metas.alterados.filter((m) => m.categoria === 'Alimentação').map((m) => [m.desde || '', m.valor]).sort();
+    igual(lista, [['', 2000], ['2026-12', 2500]], 'a antiga continua para os meses anteriores');
+    r = sucesso(sync(conta.estado, conta.sessaoMestre, [op('metas', 'criar', novoId('M'), { categoria: 'Alimentação', subcategoria: '', valor: 2600, desde: '2026-12' })]));
+    igual(r.tabelas.metas.alterados.filter((m) => m.desde === '2026-12').map((m) => m.valor), [2600], 'mesmo mês atualiza, não duplica');
+    r = sucesso(sync(conta.estado, conta.sessaoMestre, [op('metas', 'criar', novoId('M'), { categoria: 'Alimentação', subcategoria: '', valor: 1, desde: '2026-13' })]));
+    igual(r.resultados[0].status, 'recusado', 'mês inválido');
   });
 
   teste('porteiro: metas, compras e aprendizado respeitam ver/editar', async () => {

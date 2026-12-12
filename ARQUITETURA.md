@@ -40,14 +40,16 @@ Abas criadas pelo menu **Controle de gastos → 1. Configurar a conta** (repetir
 | Entrada de Despesas | digitação simples no PC (Data, Descrição, Valor, Categoria, Subcategoria, Tipo, Forma, Estabelecimento, Observações, Situação). Sem controle de versão: a cada sincronização o porteiro valida cada linha, grava as válidas em Lançamentos (Origem = Planilha) e apaga a linha; nas inválidas escreve só a coluna Situação |
 | Holerites | renda completa: Data do crédito, Competência, Tipo, Proventos, Descontos, IRRF, INSS, Líquido, Detalhe, Observações + controle. Sincronizada só para `holerites_ver`; gravação só com `holerites_editar`. Colunas extras do mestre à direita são preservadas |
 | Melhorias | ideias do app: Melhoria, Onde no app, Status (nova/em análise/feita/descartada), Resposta, Sugerido por/em, Alterado por/em + controle. Convidado vê as próprias; mestre vê todas |
-| Estabelecimentos / Regras_Produto | o que o app aprendeu |
-| Metas, Compras, Previsão_Ajustes, Documentos | auto-explicativas |
+| Estabelecimentos / Regras_Produto | o que o app aprendeu (lojas → categoria; produto → essencial/não essencial). Populadas em 12/12/2026 com as regras confirmadas pelo Adrian no `Regras_e_Instrucoes.md` e as lojas de classificação constante no histórico; a tela fica fora do menu (rota `#/aprendizado` continua) |
+| Metas | uma linha por categoria/subcategoria **e mês de início** (`Vale desde`, AAAA-MM; vazio = sempre). Vale a de maior "desde" ≤ mês; ajustar a meta grava uma linha nova a partir do mês aberto e os meses anteriores mantêm o valor antigo |
+| Documentos | inclui `Mês de referência` (extrato = período, fatura = vencimento, holerite = competência); com ele o arquivo é salvo no Drive como `AA,MM` (+ complemento, ex. `26,03 - plr.pdf`), o mesmo padrão das pastas do PC |
+| Compras, Previsão_Ajustes | auto-explicativas |
 | Taxonomia | Categoria, Subcategoria, Mostrar no app, Fora dos totais, Ordem — editável pelo mestre |
 | Pessoas | e-mail, nome, papel, status, IA vinculada (calculada: algum aparelho ativo com IA), uma coluna sim/não por permissão, categorias restritas |
 | Registro | histórico de gravações, exclusões (com o conteúdo excluído), recusas e mudanças de permissão |
 | _Sessões, _Convites, _Config | ocultas; só **hash** de sessões/convites; _Sessões guarda "IA vinculada" **por aparelho** |
 
-**Atualização de esquema**: `ESQUEMA_VERSAO` (hoje 2). Se o porteiro novo encontra a planilha numa versão anterior, ele mesmo cria
+**Atualização de esquema**: `ESQUEMA_VERSAO` (hoje 3). Se o porteiro novo encontra a planilha numa versão anterior, ele mesmo cria
 as abas e colunas que faltam no primeiro pedido (nunca apaga nada) e registra em *Registro* — não é preciso rodar "Configurar" de novo.
 
 **Colunas de controle**: `ID` (único), `Versão` (sobe a cada alteração), `Seq` (contador global para sincronização incremental),
@@ -88,8 +90,13 @@ Reenviar a mesma operação nunca duplica (o ID do registro é gerado no aparelh
   Inflação: preço comparável por item (R$/kg, R$/L, R$/un pela embalagem; senão R$/item, que fica fora do índice) → **média mensal
   de todas as lojas** por produto → (a) comparação com a média do mês anterior na hora de lançar; (b) série mês a mês ponderada pelo
   gasto, com "carrega o preço" de até 3 meses e corte de variações fora de 0,5×…2× (embalagem diferente), encadeada em 3/6/12 meses.
-- `assistente-motor.js`: perguntas por regras (período, categoria, loja, forma de pagamento); recusa renda/saldo/investimentos.
-- `leitura/`: QR (BarcodeDetector ou jsQR), OCR (Tesseract) e compressão de foto — bibliotecas com versão fixa, carregadas só quando usadas.
+- `assistente-motor.js`: perguntas por regras (período — hoje, ontem, esta semana, últimos N dias, mês —, categoria, loja, forma de pagamento, comparação com o mês anterior); lembra a pergunta anterior só na memória da tela ("e em novembro?"), nada é gravado; recusa renda/saldo/investimentos.
+- `leitura/`: QR (BarcodeDetector ou jsQR), OCR e compressão de foto. **OCR desde 12/12/2026 = PaddleOCR** (ppu-paddle-ocr 6.11.0
+  + onnxruntime-web 1.26.0 só WASM, 1 thread + modelos PP-OCRv6 tiny), servido do próprio site em `web/vendor/ocr/` (~20 MB, baixado
+  uma vez e guardado no cache `cglib-…`; funciona offline depois). `python ferramentas/vendor_ocr.py` baixa/atualiza com manifesto sha256;
+  `--checar` confere. A leitura do cupom usa as **posições** das caixas (código + descrição + qtd/unidade à esquerda, valores na coluna
+  da direita, "desconto item" abate do item anterior) e o total pelo valor mais próximo de "VALOR A PAGAR"; item sem valor legível
+  não é lançado e vai para "conferir". A foto da nota também procura o QR code sozinha (chave, link SEFAZ, duplicata).
 - `ia.js`: IA opcional com a chave da própria pessoa (Claude). Chamada HTTP direta com os mesmos cabeçalhos do SDK oficial
   (`anthropic-version: 2026-10-21`, `anthropic-dangerous-direct-browser-access: true`); saída estruturada por JSON Schema
   (`output_config.format`), `fallbacks: "default"` para recusas de segurança. O SDK não é carregado porque, sem etapa de build,
@@ -148,11 +155,19 @@ texto malicioso digitado (XSS, fórmula), arquivo disfarçado, site/biblioteca d
 a CDN entrega o núcleo do OCR e o idioma sem SRI (versões fixas e imutáveis no npm); os dados ficam no celular até a próxima
 conexão depois de uma remoção (use o PIN); o Google mostra o aviso "app não verificado" ao autorizar o porteiro (é o seu próprio script).
 
+## 7b. Rotinas automáticas
+
+- **Porteiro (gatilho diário do Apps Script)**: backup, poda do Registro e, a partir do dia 11, `conferirDocumentosDoMes`: se ainda não
+  há extrato e holerite do mês anterior em Documentos, manda e-mail ao mestre — todo dia até chegarem. Sem IA.
+- **PC (tarefa agendada "transcrever-notas-do-app", 21h)**: `pc.py pendentes` baixa notas "aguardando transcrição" e
+  extratos/faturas/holerites "aguardando leitura" (inclusive prints da prévia). Notas → `pc.py concluir`; documentos → conferir com
+  `pc.py lancamentos --de --ate`, lançar só o que falta com `pc.py lancar` (campo `documento` liga ao arquivo) e `pc.py marcar-lido`.
+
 ## 8. Testes
 
 `python ferramentas/servidor_teste.py` e abrir:
 
-- `http://127.0.0.1:8790/tests/unit.html` — **70 testes**: regras comuns, porteiro no emulador (configuração, atualização
+- `http://127.0.0.1:8790/tests/unit.html` — **74 testes**: regras comuns, porteiro no emulador (configuração, atualização
   automática de esquema, convites, sessões, permissões e categorias restritas, injeção de fórmula, conversão automática, conflitos,
   reenvio, edição manual da planilha, documentos, transcrição e aviso por e-mail, IA por aparelho, melhorias, holerites com
   permissão, aba Entrada de Despesas, importação, desempenho

@@ -178,7 +178,9 @@ var REGRAS_TABELAS = {
   },
   metas: {
     validar: function (ctx, d, taxIdx) {
-      var o = { categoria: String(d && d.categoria || ''), subcategoria: String(d && d.subcategoria || ''), valor: Comum.parseValor(d && d.valor) };
+      var o = { categoria: String(d && d.categoria || ''), subcategoria: String(d && d.subcategoria || ''), valor: Comum.parseValor(d && d.valor),
+        desde: String(d && d.desde || '') };
+      if (o.desde && !/^\d{4}-(0[1-9]|1[0-2])$/.test(o.desde)) throw erro('entrada_invalida', 'mês inválido');
       if (!categoriaExiste(taxIdx, o.categoria)) throw erro('entrada_invalida', 'categoria inexistente');
       if (o.subcategoria) validarCatSub(taxIdx, o.categoria, o.subcategoria, ctx);
       if (catRestrita(ctx, o.categoria, o.subcategoria)) throw erro('sem_permissao');
@@ -186,7 +188,7 @@ var REGRAS_TABELAS = {
       o.valor = Comum.arred(o.valor);
       return o;
     },
-    chave: function (o) { return o.categoria + '|' + o.subcategoria; },
+    chave: function (o) { return o.categoria + '|' + o.subcategoria + '|' + (o.desde || ''); },
     ver: function (ctx, o) { return ctx.perms.metas_ver && !catRestrita(ctx, o.categoria, o.subcategoria); },
     criar: function (ctx) { return ctx.perms.metas_editar; },
     alterar: function (ctx, atual) { return ctx.perms.metas_editar && !catRestrita(ctx, atual.categoria, atual.subcategoria); },

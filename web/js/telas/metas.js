@@ -1,7 +1,7 @@
 /* Metas (RF-35): meta por categoria (soma = meta do mês), sugestão pela média de 6 meses, barras do mês. */
 import { h, v, mesAtual, mesNome, corCategoria } from '../util.js';
 import { pode, salvar, visiveis } from '../dados.js';
-import { agregadosAtuais, totaisMes, metas, categoriasApp } from '../calc.js';
+import { agregadosAtuais, totaisMes, metas, metasVigentes, categoriasApp } from '../calc.js';
 import { barra, cartao, vazio, entrada, avisar } from '../ui.js';
 
 const C = window.Comum;
@@ -24,8 +24,9 @@ export function render(raiz) {
     h('div', { class: 'rotulo-peq' }, 'Meta do mês (soma das categorias)'),
     h('div', { class: 'valor-grande' }, v(m.total)),
     barra(t.total, { meta: m.total }), h('div', { class: 'texto-suave' }, 'Gasto até agora: ', v(t.total))));
+  // a meta do mês vem da vigente (herdada do mês anterior); mudar cria/atualiza só a "desde este mês"
   const existentes = {};
-  visiveis('metas').forEach((x) => { if (!x.subcategoria) existentes[x.categoria] = x; });
+  metasVigentes(mes).forEach((x) => { if (!x.subcategoria) existentes[x.categoria] = x; });
   raiz.appendChild(cartao('Por categoria', categorias.filter((c) => c !== 'Estudos' || t.porCat[c] || existentes[c]).map((c) => {
     const gasto = (t.porCat[c] && t.porCat[c].valor) || 0;
     const meta = m.porCat[c] || 0;
@@ -34,8 +35,10 @@ export function render(raiz) {
     const gravar = async (valor) => {
       const n = C.parseValor(valor);
       if (!isFinite(n) || n < 0) { avisar('Valor inválido.', 'erro'); return; }
-      await salvar('metas', { categoria: c, subcategoria: '', valor: C.arred(n) }, existentes[c] ? existentes[c].id : null);
-      avisar('Meta de ' + c + ' salva.');
+      const atual = existentes[c];
+      const doMes = atual && atual.desde === mes ? atual.id : null;
+      await salvar('metas', { categoria: c, subcategoria: '', valor: C.arred(n), desde: mes }, doMes);
+      avisar('Meta de ' + c + ' salva a partir de ' + mesNome(mes) + (atual && !doMes ? ' (os meses anteriores continuam com ' + String(atual.valor).replace('.', ',') + ')' : '') + '.');
     };
     if (inp) inp.addEventListener('change', () => gravar(inp.value));
     return h('div', { class: 'linha-cat' },
@@ -43,5 +46,5 @@ export function render(raiz) {
       barra(gasto, { meta, cor: corCategoria(c) }),
       editar ? h('div', { class: 'linha-meta-edicao' }, inp, sug && !meta ? h('button', { class: 'btn btn-fantasma', type: 'button', onclick: () => gravar(String(sug)) }, 'usar média 6 meses') : null) : null);
   })));
-  if (editar) raiz.appendChild(h('p', { class: 'nota' }, 'A sugestão é a média dos últimos 6 meses fechados. A linha vermelha em todas as telas vem da soma destas metas.'));
+  if (editar) raiz.appendChild(h('p', { class: 'nota' }, 'Cada mês herda a meta do anterior. Se você mudar, vale a partir deste mês e os meses passados guardam a meta que tinham. A sugestão é a média dos últimos 6 meses fechados.'));
 }

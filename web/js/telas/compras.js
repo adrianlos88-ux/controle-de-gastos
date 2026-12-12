@@ -84,6 +84,21 @@ function onde(raiz) {
     raiz.appendChild(h('section', { class: 'cartao destaque' }, h('div', { class: 'rotulo-peq' }, 'Melhor para a lista toda'), h('div', { class: 'valor-medio' }, r.melhorGeral.loja),
       h('div', null, v(r.melhorGeral.total), ' · tem preço de ' + r.melhorGeral.cobertos + ' de ' + r.melhorGeral.de + ' itens')));
   }
+  const e = r.estrategia;
+  if (e) {
+    const pct = (x) => (e.uma.total ? ' (' + (x / e.uma.total * 100).toFixed(1).replace('.', ',') + '%)' : '');
+    const detalhe = (cam) => cam.lojas.map((l) => h('div', { class: 'estrategia-loja' },
+      h('div', { class: 'linha-valor' }, h('strong', null, l.loja), v(l.total)),
+      h('div', { class: 'texto-suave pequeno' }, l.itens.map((i) => i.nome).join(', '))));
+    raiz.appendChild(cartao('Estratégia de compra', h('p', { class: 'texto-suave pequeno' }, 'Comparando os mesmos ' + e.itens + ' de ' + e.de + ' itens (os que têm preço em ' + e.uma.lojas[0].loja + ').'),
+      h('div', { class: 'linha-valor' }, h('span', null, 'Tudo em ' + e.uma.lojas[0].loja), v(e.uma.total)),
+      e.par ? h('div', { class: 'linha-valor melhor' }, h('span', null, 'Dividir em 2 lojas (' + e.par.lojas.map((l) => l.loja).join(' + ') + ')'), h('span', null, v(e.par.total), h('span', { class: 'texto-suave pequeno' }, ' −' + moeda(e.par.economia) + pct(e.par.economia)))) : null,
+      e.cadaItem ? h('div', { class: 'linha-valor' }, h('span', null, 'Cada item no mais barato (' + e.cadaItem.lojas.length + ' lojas)'), h('span', null, v(e.cadaItem.total), h('span', { class: 'texto-suave pequeno' }, ' −' + moeda(e.cadaItem.economia) + pct(e.cadaItem.economia)))) : null,
+      !e.par && !e.cadaItem ? h('p', { class: 'texto-suave' }, 'Dividir a compra não sai mais barato: compre tudo em ' + e.uma.lojas[0].loja + '.') : null,
+      e.par ? h('details', null, h('summary', null, 'O que comprar em cada loja (2 lojas)'), detalhe(e.par)) : null,
+      e.cadaItem ? h('details', null, h('summary', null, 'Cada item no mais barato'), detalhe(e.cadaItem)) : null,
+      h('p', { class: 'nota' }, 'Último preço pago em cada loja nos últimos 6 meses. Não conta o deslocamento até a segunda loja.')));
+  }
   if (!r.pacotes.length) raiz.appendChild(vazio('Ainda não há preços suficientes dos itens desta lista em mais de um lugar.'));
   r.pacotes.forEach((p) => {
     raiz.appendChild(cartao(p.pacote, p.opcoes.map((o, i) => h('div', { class: 'linha-valor' + (i === 0 ? ' melhor' : '') },

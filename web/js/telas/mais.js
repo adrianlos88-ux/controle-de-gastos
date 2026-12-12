@@ -22,7 +22,6 @@ export function render(raiz) {
         return t.length ? item('#/documentos', 'documento', 'Documentos', t.map((k) => NOMES[k]).join(', ')) : null; })(),
       iaDisponivel() && pode('doc_nota_ver') ? item('#/transcrever', 'ia', 'Notas para transcrever', 'fotos enviadas por quem não tem IA', aguardando) : null,
       pode('holerites_ver') ? item('#/holerites', 'documento', 'Holerites', 'renda bruta e líquida') : null,
-      pode('aprender_ver') ? item('#/aprendizado', 'livro', 'O que o app aprendeu', 'lojas e produtos') : null,
       item('#/melhorias', 'lapis', 'Melhorias do app', souMestre() ? 'ideias da casa para a próxima versão' : 'sugerir uma ideia', souMestre() ? visiveis('melhorias').filter((m) => !m.status || m.status === 'nova').length || null : null),
       item('#/pendencias', 'sino', 'Avisos e pendências', 'conflitos, recusas, fila', estado.avisos.length + estado.rascunhos.length || null),
       item('#/ajustes', 'engrenagem', 'Configurações', 'período offline, IA, bloqueio, sair')));

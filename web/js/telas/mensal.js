@@ -14,7 +14,7 @@ export function render(raiz, params) {
   const ag = agregadosAtuais();
   const t = totaisMes(ag, mes);
   const ant = totaisMes(ag, C.somarMeses(mes, -1));
-  const m = metas();
+  const m = metas(mes);
   const corrente = mes === atual;
   const pend = corrente ? pendentesDoMes(ag) : [];
   const pendTotal = pend.reduce((a, p) => a + p.valor, 0);
@@ -36,13 +36,13 @@ export function render(raiz, params) {
       h('div', null, h('div', { class: 'rotulo-peq' }, 'Essencial'), v(t.essencial, true)),
       h('div', null, h('div', { class: 'rotulo-peq' }, 'Não essencial'), v(t.naoEssencial, true)))));
 
-  // gráfico 13 meses
+  // gráfico 13 meses: tocar num pedaço da barra mostra categoria e valor; tocar de novo abre os itens
   const serie = serie13(ag, atual);
-  const graf = h('button', { class: 'cartao grafico-cartao', type: 'button', 'aria-label': 'Ampliar gráfico de 13 meses', onclick: () => ampliarGrafico(serie, m.total) },
-    h('div', { class: 'secao-cab' }, h('h3', null, '13 meses'), h('span', { class: 'texto-suave' }, 'toque para ampliar')),
-    graficoBarras(serie, { meta: m.total, previsto: pendTotal, alto: 150, destacar: mes }));
-  raiz.appendChild(graf);
-
+  const metasSerie = serie.map((x) => metas(x.mes).total);
+  raiz.appendChild(h('section', { class: 'cartao grafico-cartao' },
+    h('div', { class: 'secao-cab' }, h('h3', null, '13 meses'),
+      h('button', { class: 'btn btn-fantasma', type: 'button', onclick: () => ampliarGrafico(serie, metasSerie) }, 'ampliar')),
+    graficoBarras(serie, { metas: metasSerie, previsto: pendTotal, alto: 170, destacar: mes, interativo: true })));
   // por categoria
   const { categorias, subs } = categoriasApp();
   const linhas = categorias.filter((c) => (t.porCat[c] && t.porCat[c].valor) || (ant.porCat[c] && ant.porCat[c].valor) || m.porCat[c]);
@@ -68,25 +68,54 @@ export function render(raiz, params) {
   void subs;
 }
 
-/** Gráfico de barras empilhadas por categoria, com linha da meta e topo hachurado do previsto. */
+/** Gráfico de barras empilhadas por categoria, escala de R$ 5 mil, meta de cada mês em linha pontilhada ligada entre os
+ * meses (melhorias de 10/12/2026) e topo hachurado do previsto. interativo: tocar/passar o dedo mostra categoria e valor;
+ * tocar de novo no mesmo pedaço abre os lançamentos da categoria naquele mês. */
 export function graficoBarras(serie, opcoes) {
-  const L = 340, A = opcoes.alto || 150, base = A - 18, n = serie.length;
-  const largura = L / n, barraL = largura * 0.62;
-  const maximo = Math.max(1, opcoes.meta || 0, ...serie.map((s, i) => s.total + (i === n - 1 ? (opcoes.previsto || 0) : 0))) * 1.1;
+  const L = 340, A = opcoes.alto || 150, base = A - 18, esq = 22, n = serie.length;
+  const largura = (L - esq) / n, barraL = largura * 0.62;
+  const metasM = opcoes.metas || serie.map(() => opcoes.meta || 0);
+  const pico = Math.max(1, ...metasM, ...serie.map((s, i) => s.total + (i === n - 1 ? (opcoes.previsto || 0) : 0)));
+  const passo = pico > 60000 ? 10000 : 5000;
+  const maximo = Math.ceil((pico * 1.05) / passo) * passo;
   const y = (val) => base - (val / maximo) * (base - 6);
   const idHachura = 'hachura-' + Math.random().toString(36).slice(2, 8);
   const svg = h('svg', { viewBox: '0 0 ' + L + ' ' + A, class: 'grafico', role: 'img', 'aria-label': 'Gastos dos últimos 13 meses por categoria' },
     h('defs', null, h('pattern', { id: idHachura, width: '5', height: '5', patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
       h('rect', { width: '5', height: '5', fill: 'rgba(198,113,57,0.12)' }), h('line', { x1: '0', y1: '0', x2: '0', y2: '5', stroke: '#c67139', 'stroke-width': '2' }))));
+  for (let g = passo; g <= maximo; g += passo) {
+    const yg = y(g).toFixed(1);
+    svg.appendChild(h('line', { x1: String(esq), x2: String(L), y1: yg, y2: yg, class: 'grade' }));
+    svg.appendChild(h('text', { x: String(esq - 3), y: (y(g) + 3).toFixed(1), 'text-anchor': 'end', class: 'eixo' }, (g / 1000) + 'k'));
+  }
+  const dica = h('div', { class: 'dica-grafico', hidden: true });
+  let marcado = null;
+  const mostrar = (info, rect) => {
+    if (!opcoes.interativo) return;
+    if (marcado === rect && info.cat) { location.hash = '#/categoria/' + encodeURIComponent(info.cat) + '/' + info.mes; return; }
+    if (marcado) marcado.classList.remove('marcado');
+    marcado = rect; if (rect) rect.classList.add('marcado');
+    dica.hidden = false;
+    dica.textContent = '';
+    dica.appendChild(h('strong', null, info.cat || 'Total'));
+    dica.appendChild(h('span', null, ' · ' + mesCurto(info.mes) + ' · '));
+    dica.appendChild(v(info.valor));
+    if (info.meta) dica.appendChild(h('span', { class: 'texto-suave' }, ' · meta do mês ', v(info.meta, true)));
+    if (info.cat) dica.appendChild(h('a', { href: '#/categoria/' + encodeURIComponent(info.cat) + '/' + info.mes }, ' ver itens ›'));
+  };
   serie.forEach((s, i) => {
-    const x = i * largura + (largura - barraL) / 2;
+    const x = esq + i * largura + (largura - barraL) / 2;
     let topo = base;
     s.categorias.forEach((c) => {
       const val = (s.porCat[c] && s.porCat[c].valor) || 0;
       if (val <= 0) return;
       const alt = (val / maximo) * (base - 6);
       topo -= alt;
-      svg.appendChild(h('rect', { x: x.toFixed(1), y: topo.toFixed(1), width: barraL.toFixed(1), height: Math.max(0.5, alt).toFixed(1), fill: corCategoria(c), rx: '1.5' }));
+      const r = h('rect', { x: x.toFixed(1), y: topo.toFixed(1), width: barraL.toFixed(1), height: Math.max(0.5, alt).toFixed(1), fill: corCategoria(c), rx: '1.5', class: 'segmento' });
+      const info = { cat: c, mes: s.mes, valor: val, meta: metasM[i] };
+      r.addEventListener('click', (e) => { e.stopPropagation(); mostrar(info, r); });
+      r.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' || e.buttons) mostrar(info, r); });
+      svg.appendChild(r);
     });
     if (i === n - 1 && opcoes.previsto > 0) {
       const alt = (opcoes.previsto / maximo) * (base - 6);
@@ -94,18 +123,30 @@ export function graficoBarras(serie, opcoes) {
     }
     svg.appendChild(h('text', { x: (x + barraL / 2).toFixed(1), y: (A - 4).toFixed(1), 'text-anchor': 'middle', class: 'eixo' + (s.mes === opcoes.destacar ? ' destaque' : '') }, mesCurto(s.mes).slice(0, 3)));
   });
-  if (opcoes.meta) {
-    const ym = y(opcoes.meta).toFixed(1);
-    svg.appendChild(h('line', { x1: '0', x2: String(L), y1: ym, y2: ym, class: 'linha-meta' }));
+  // meta: um degrau por mês, ligado ao mês seguinte (pode variar entre meses)
+  const pts = [];
+  metasM.forEach((mt, i) => {
+    if (!mt) return;
+    const x0 = esq + i * largura + 2, x1 = esq + (i + 1) * largura - 2;
+    pts.push(x0.toFixed(1) + ',' + y(mt).toFixed(1), x1.toFixed(1) + ',' + y(mt).toFixed(1));
+  });
+  if (pts.length) svg.appendChild(h('polyline', { points: pts.join(' '), class: 'linha-meta', fill: 'none' }));
+  // arrastar o dedo pelo gráfico vai mostrando os valores
+  if (opcoes.interativo) {
+    svg.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse' && !e.buttons) return;
+      const alvo = document.elementFromPoint(e.clientX, e.clientY);
+      if (alvo && alvo.classList && alvo.classList.contains('segmento') && alvo !== marcado) alvo.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse', buttons: 1 }));
+    });
   }
-  return svg;
+  return opcoes.interativo ? h('div', { class: 'grafico-interativo' }, svg, dica) : svg;
 }
 
-function ampliarGrafico(serie, meta) {
+function ampliarGrafico(serie, metasSerie) {
   try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* iOS não deixa travar: o layout se adapta ao girar */ }
   abrirFolha('Gastos dos últimos 13 meses', (corpo) => {
-    corpo.appendChild(h('p', { class: 'texto-suave' }, 'Gire o celular para ver maior. Cada barra soma as categorias; a linha vermelha é a meta.'));
-    corpo.appendChild(h('div', { class: 'grafico-largo' }, graficoBarras(serie, { meta, alto: 220 })));
+    corpo.appendChild(h('p', { class: 'texto-suave' }, 'Gire o celular para ver maior. Cada barra soma as categorias; a linha pontilhada é a meta de cada mês. Toque num pedaço para ver o valor; toque de novo para abrir os itens.'));
+    corpo.appendChild(h('div', { class: 'grafico-largo' }, graficoBarras(serie, { metas: metasSerie, alto: 240, interativo: true })));
     const cats = [];
     serie.forEach((s) => s.categorias.forEach((c) => { if (cats.indexOf(c) < 0) cats.push(c); }));
     corpo.appendChild(h('div', { class: 'legenda-cats' }, cats.map((c) => h('span', null, h('span', { class: 'bolinha', style: { background: corCategoria(c) } }), c))));

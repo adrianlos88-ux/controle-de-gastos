@@ -194,7 +194,8 @@ async function depoisDeMudar() { await contarPendencias(); notificar(); agendarS
 /** Guarda um arquivo (foto/PDF) para enviar à nuvem. */
 export async function guardarArquivo(blob, info) {
   const id = info.id || novoId('D');
-  await db.gravar('arquivos', { id, tipo: info.tipo, nome: info.nome || 'documento', mime: blob.type || info.mime, blob, status: info.status || 'anexo', observacoes: info.observacoes || '', criadoEm: new Date().toISOString() });
+  await db.gravar('arquivos', { id, tipo: info.tipo, nome: info.nome || 'documento', mime: blob.type || info.mime, blob, status: info.status || 'anexo', observacoes: info.observacoes || '',
+    competencia: info.competencia || '', complemento: info.complemento || '', criadoEm: new Date().toISOString() });
   await depoisDeMudar();
   return id;
 }
@@ -244,7 +245,7 @@ async function enviarArquivos() {
   for (const a of arquivos) {
     const base64 = await blobParaBase64(a.blob);
     try {
-      const r = await chamar(estado.url, 'documento_enviar', { id: a.id, tipo: a.tipo, nome: a.nome, mime: a.mime, base64, status: a.status, observacoes: a.observacoes }, estado.sessao, { timeout: 120000 });
+      const r = await chamar(estado.url, 'documento_enviar', { id: a.id, tipo: a.tipo, nome: a.nome, mime: a.mime, base64, status: a.status, observacoes: a.observacoes, competencia: a.competencia || '', complemento: a.complemento || '' }, estado.sessao, { timeout: 120000 });
       const doc = r.documento;
       await db.lote([{ store: 'arquivos', del: [a.id] }, { store: 'documentos', put: [doc] }]);
       estado.t.documentos.set(doc.id, doc);

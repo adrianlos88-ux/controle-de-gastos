@@ -71,9 +71,23 @@ export function totaisMes(ag, mes) {
 }
 
 /** Metas do mês (RF-35): meta da categoria; se só houver metas de subcategoria, soma delas. */
-export function metas() {
-  const porCat = {}, porSub = {};
+/** Metas valendo no mês: para cada categoria/subcategoria, a de "desde" mais recente que não passe do mês
+ * (melhoria de 10/12/2026: o mês herda a meta do anterior; mudar cria uma nova a partir do mês e guarda as antigas). */
+export function metasVigentes(mes) {
+  mes = mes || hoje().slice(0, 7);
+  const vig = {};
   visiveis('metas').forEach((m) => {
+    const d = m.desde || '';
+    if (d && d > mes) return;
+    const k = m.categoria + '|' + (m.subcategoria || '');
+    if (!vig[k] || (vig[k].desde || '') < d) vig[k] = m;
+  });
+  return Object.values(vig);
+}
+
+export function metas(mes) {
+  const porCat = {}, porSub = {};
+  metasVigentes(mes).forEach((m) => {
     if (m.subcategoria) porSub[m.categoria + '|' + m.subcategoria] = m.valor;
     else porCat[m.categoria] = m.valor;
   });
@@ -287,7 +301,42 @@ export function ondeComprar(lista) {
     return { loja, total: C.arred(com.reduce((a, p) => a + precoLoja[loja][p.k].valor, 0)), cobertos: com.length, de: produtos.length };
   }).filter((x) => x.cobertos > 0).sort((a, b) => (b.cobertos - a.cobertos) || (a.total - b.total));
   resultado.melhorGeral = geral[0] || null;
+  resultado.estrategia = estrategiaCompra(produtos, precoLoja, resultado.melhorGeral);
   return resultado;
+}
+
+/** Melhoria de 12/12/2026: onde comprar cada item para gastar menos.
+ *  Compara, nos MESMOS itens (os que a loja mais completa tem), três caminhos: tudo na melhor loja,
+ *  dividir em 2 lojas (o melhor par) e cada item no lugar mais barato. Itens sem preço na loja-base ficam fora da conta. */
+function estrategiaCompra(produtos, precoLoja, base) {
+  if (!base) return null;
+  const lojas = Object.keys(precoLoja);
+  const itens = produtos.filter((p) => precoLoja[base.loja][p.k]);
+  if (itens.length < 2 || lojas.length < 2) return null;
+  const preco = (loja, p) => (precoLoja[loja][p.k] ? precoLoja[loja][p.k].valor : Infinity);
+  const montar = (lojasUsadas) => {
+    const porLoja = {};
+    let total = 0;
+    for (const p of itens) {
+      let melhor = null;
+      for (const l of lojasUsadas) if (preco(l, p) < (melhor ? preco(melhor, p) : Infinity)) melhor = l;
+      if (!melhor) return null;
+      total += preco(melhor, p);
+      (porLoja[melhor] = porLoja[melhor] || []).push({ nome: p.nome, valor: C.arred(preco(melhor, p)) });
+    }
+    return { total: C.arred(total), lojas: Object.keys(porLoja).map((l) => ({ loja: l, itens: porLoja[l], total: C.arred(porLoja[l].reduce((a, i) => a + i.valor, 0)) })).sort((a, b) => b.total - a.total) };
+  };
+  const uma = montar([base.loja]);
+  let par = null;
+  for (let i = 0; i < lojas.length; i++) for (let j = i + 1; j < lojas.length; j++) {
+    const r = montar([lojas[i], lojas[j]]);
+    if (r && (!par || r.total < par.total)) par = r;
+  }
+  const todas = montar(lojas);
+  const economia = (r) => (r ? C.arred(uma.total - r.total) : 0);
+  const parBom = par && par.lojas.length === 2 && economia(par) > 0 ? { ...par, economia: economia(par) } : null;
+  return { itens: itens.length, de: produtos.length, uma, par: parBom,
+    cadaItem: todas && todas.lojas.length > 2 && todas.total < (parBom ? parBom.total : uma.total) ? { ...todas, economia: economia(todas) } : null };
 }
 
 /** Inflação da cesta própria, mês a mês (RF-33). Cada mês: variação de cada produto comprado no mês contra a média do mês anterior

@@ -11,6 +11,8 @@ Uso:
   python ferramentas/pc.py pendentes [--pasta DIR]       # baixa as fotos e grava pendentes.json (taxonomia, lojas, regras)
   python ferramentas/pc.py concluir <transcricao.json> [--forcar] [--simular]
   python ferramentas/pc.py lancar <nota.json> [--forcar] [--simular]   # nota sem foto pendente (ex.: conversa do claude.ai)
+  python ferramentas/pc.py lancamentos --de AAAA-MM-DD --ate AAAA-MM-DD      # o que já está lançado (para conciliar extrato/fatura)
+  python ferramentas/pc.py marcar-lido <doc_id> --lancados N [--obs TEXTO]   # extrato/fatura/holerite já conferido
   python ferramentas/pc.py melhorias [--todas] [--json]
   python ferramentas/pc.py marcar-melhoria <id> <nova|em análise|feita|descartada> [--resposta TEXTO]
   python ferramentas/pc.py sair                          # desconecta este computador
@@ -196,8 +198,22 @@ def cmd_pendentes(a):
                  'grupos': GRUPOS, 'formas': FORMAS,
                  'estabelecimentos': s['tabelas']['estabelecimentos']['alterados'],
                  'regras_produto': s['tabelas']['regras']['alterados']}
-    if not pend:
+    # extratos, faturas e holerites enviados pelo app (inclusive prints da prévia) aguardando leitura
+    manifesto['documentos'] = []
+    for d in s['tabelas']['documentos']['alterados']:
+        if d.get('tipo') in ('extrato', 'fatura', 'holerite') and d.get('status') == 'aguardando leitura':
+            r = chamar(cfg['url'], 'documento_obter', {'id': d['id']}, cfg['sessao'], timeout=120)
+            mime = r.get('mime') or ''
+            ext = '.pdf' if 'pdf' in mime else ('.png' if 'png' in mime else '.jpg')
+            nome = '%s_%s%s' % (d['tipo'], d['id'], ext)
+            (pasta / nome).write_bytes(base64.b64decode(r['base64']))
+            manifesto['documentos'].append({'doc_id': d['id'], 'tipo': d['tipo'], 'competencia': d.get('competencia') or '', 'nome': d.get('nome'),
+                                            'enviadoPor': d.get('enviadoPor'), 'quem': nome_pessoa(s, d.get('enviadoPor')), 'enviadoEm': d.get('enviadoEm'), 'arquivo': str(pasta / nome)})
+            print('• documento %s (%s %s) de %s: %s' % (d['id'], d['tipo'], d.get('competencia') or '', nome_pessoa(s, d.get('enviadoPor')), nome))
+    if not pend and not manifesto['documentos']:
         print('Nenhuma nota aguardando transcrição.')
+    elif not pend:
+        print('Nenhuma nota aguardando transcrição (mas há documentos para conferir).')
     for item in pend:
         d = item['doc']
         arquivos = []
@@ -318,6 +334,22 @@ def cmd_concluir(a):
     print('Transcrição gravada: %d lançamento(s), %d item(ns), no nome de quem enviou a foto.' % (r.get('lancamentos', 0), r.get('itens', 0)))
 
 
+def cmd_lancamentos(a):
+    cfg = ler_config()
+    s = chamar(cfg['url'], 'sincronizar', {'cursor': -1, 'assinatura': '', 'periodo': 0, 'ops': [], 'ia': True}, cfg['sessao'], timeout=180)
+    lista = [{k: l.get(k) for k in ('id', 'data', 'valor', 'descricao', 'estabelecimento', 'forma', 'origem', 'categoria', 'subcategoria', 'grupo', 'observacoes')}
+             for l in s['tabelas']['lancamentos']['alterados'] if (not a.de or l['data'] >= a.de) and (not a.ate or l['data'] <= a.ate)]
+    lista.sort(key=lambda l: (l['data'], l['valor']))
+    print(json.dumps(lista, ensure_ascii=False, indent=1))
+
+
+def cmd_marcar_lido(a):
+    cfg = ler_config()
+    r = chamar(cfg['url'], 'documento_status', {'id': a.doc_id, 'status': 'lido', 'lancamentos': a.lancados,
+                                                'observacoes': a.obs if a.obs is not None else 'Conferido pelo computador.'}, cfg['sessao'])
+    print('Documento %s marcado como lido (%d lançamento(s)).' % (r['documento']['id'], a.lancados))
+
+
 def cmd_lancar(a):
     """Grava notas que não vieram de foto do app (ex.: transcritas na conversa do claude.ai) como lançamentos + itens."""
     cfg = ler_config()
@@ -329,6 +361,8 @@ def cmd_lancar(a):
     for n, t in enumerate(notas, 1):
         t = dict(t)
         t.pop('doc_id', None)
+        if t.get('documento'):  # lançamentos vindos de um extrato/fatura enviado pelo app ficam ligados a ele
+            t['doc_id'] = t.pop('documento')
         try:
             payload, avisos = montar_transcricao(t, s.get('taxonomia') or [], existentes, a.forcar)
         except ErroPC as e:
@@ -411,6 +445,9 @@ def main(argv=None):
     p = sp.add_parser('pendentes'); p.add_argument('--pasta'); p.set_defaults(f=cmd_pendentes)
     p = sp.add_parser('concluir'); p.add_argument('arquivo'); p.add_argument('--forcar', action='store_true')
     p.add_argument('--simular', action='store_true'); p.set_defaults(f=cmd_concluir)
+    p = sp.add_parser('lancamentos'); p.add_argument('--de'); p.add_argument('--ate'); p.set_defaults(f=cmd_lancamentos)
+    p = sp.add_parser('marcar-lido'); p.add_argument('doc_id'); p.add_argument('--lancados', type=int, default=0); p.add_argument('--obs')
+    p.set_defaults(f=cmd_marcar_lido)
     p = sp.add_parser('lancar'); p.add_argument('arquivo'); p.add_argument('--forcar', action='store_true')
     p.add_argument('--simular', action='store_true'); p.set_defaults(f=cmd_lancar)
     p = sp.add_parser('melhorias'); p.add_argument('--todas', action='store_true'); p.add_argument('--json', action='store_true')

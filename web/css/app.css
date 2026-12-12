@@ -117,6 +117,9 @@ a.cartao { color: inherit; text-decoration: none; }
 .linha-valor { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--divisor); font-size: 14px; }
 .linha-valor:last-child { border-bottom: 0; }
 .linha-valor.melhor { font-weight: 700; }
+.estrategia-loja { padding: 6px 0; border-bottom: 1px solid var(--divisor); }
+.estrategia-loja .linha-valor { border-bottom: 0; padding: 0; }
+details summary { cursor: pointer; padding: 8px 0; font-size: 14px; color: var(--primaria, inherit); }
 .botao-linha { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--divisor); text-align: left; cursor: pointer; }
 .linha-lanc { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 0; background: none; border: 0; border-bottom: 1px solid var(--divisor); text-align: left; cursor: pointer; }
 .linha-lanc:last-child { border-bottom: 0; }
@@ -228,11 +231,17 @@ textarea.entrada { min-height: 70px; resize: vertical; }
 .compositor { position: sticky; bottom: calc(84px + var(--baixo-seguro)); display: flex; gap: 6px; background: var(--fundo); padding: 8px 0; }
 
 /* ───────── gráfico e tabelas ───────── */
-.grafico-cartao { width: 100%; text-align: left; border: 0; cursor: pointer; }
+.grafico-cartao { width: 100%; text-align: left; }
 .grafico { width: 100%; height: auto; display: block; }
 .grafico text.eixo { font-size: 9px; fill: var(--texto-suave); }
 .grafico text.eixo.destaque { fill: var(--acento); font-weight: 700; }
-.grafico .linha-meta { stroke: var(--perigo); stroke-width: 1.5; stroke-dasharray: 5 3; }
+.grafico .linha-meta { stroke: var(--perigo); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.grafico .grade { stroke: var(--divisor); stroke-width: 0.6; }
+.grafico .segmento { cursor: pointer; }
+.grafico .segmento.marcado { stroke: var(--texto); stroke-width: 1.2; }
+.grafico-interativo { position: relative; touch-action: pan-y; }
+.dica-grafico { margin-top: 6px; font-size: 13px; padding: 6px 10px; border-radius: var(--raio-peq); background: var(--superficie); display: flex; flex-wrap: wrap; gap: 2px; align-items: baseline; }
+.dica-grafico a { margin-left: auto; color: var(--acento); font-weight: 600; text-decoration: none; }
 .grafico-largo { overflow-x: auto; }
 .grafico-largo .grafico { min-width: 560px; }
 .legenda-cats { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; margin: 8px 0 12px; }

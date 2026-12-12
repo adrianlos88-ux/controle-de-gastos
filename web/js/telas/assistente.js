@@ -7,6 +7,7 @@ import { vazio } from '../ui.js';
 import { icone } from '../icones.js';
 
 const conversa = [];
+let ultimaConsulta = null;
 
 export function render(raiz) {
   if (!pode('assistente_usar')) { raiz.appendChild(vazio('Seu acesso não inclui o assistente.')); return; }
@@ -30,7 +31,7 @@ export function render(raiz) {
     campo.value = '';
     conversa.push({ de: 'eu', texto });
     desenhar();
-    let q = interpretar(texto), fonte = 'resposta calculada pelos lançamentos';
+    let q = interpretar(texto, ultimaConsulta), fonte = 'resposta calculada pelos lançamentos';
     if (q.intencao === 'nao_entendi' && iaDisponivel()) {
       try {
         const tax = estado.taxonomia.filter((t) => t.mostrar && !t.foraTotais).map((t) => t.categoria + '/' + t.subcategoria).join('; ');
@@ -39,6 +40,7 @@ export function render(raiz) {
       } catch (e) { fonte = 'IA indisponível (' + e.message + ')'; }
     }
     const r = executar(q);
+    if (q.intencao !== 'nao_entendi' && q.intencao !== 'fora_do_escopo') ultimaConsulta = q; // só na memória desta tela; nada é gravado
     conversa.push({ de: 'app', texto: r.texto, linhas: r.linhas, recusa: r.tipo === 'recusa', fonte: r.tipo === 'recusa' || q.intencao === 'nao_entendi' ? '' : fonte });
     desenhar();
   };

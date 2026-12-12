@@ -16,7 +16,7 @@ export function render(raiz, params) {
   const pc = t.porCat[cat] || { valor: 0, subs: {} }, pa = ant.porCat[cat] || { valor: 0, subs: {} };
   const pend = mes === mesAtual() ? pendentesDoMes(ag).filter((p) => p.categoria === cat) : [];
   const pendTotal = pend.reduce((a, p) => a + p.valor, 0);
-  const m = metas();
+  const m = metas(mes);
 
   raiz.appendChild(h('a', { class: 'voltar', href: '#/mensal/' + mes }, '‹ ', mesNome(mes)));
   raiz.appendChild(h('section', { class: 'cartao destaque' },

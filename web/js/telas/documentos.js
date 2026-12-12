@@ -1,6 +1,6 @@
 /* Documentos (RF-18, RF-19, PO-06): enviar e abrir conforme permissão por tipo; apagar só o mestre;
  * leitura de extrato/fatura/holerite com IA vinculada → revisão → lançamentos (com conciliação, RF-26). */
-import { h, v, moeda, dataBR, dataHoraBR, limpar, hoje, base64ParaBlob } from '../util.js';
+import { h, v, moeda, dataBR, dataHoraBR, limpar, hoje, base64ParaBlob, mesCurto, mesNome } from '../util.js';
 import { estado, pode, souMestre, visiveis, guardarArquivo, acao, salvar, nomePessoa, sincronizar } from '../dados.js';
 import { cartao, vazio, abrirFolha, confirmar, avisar, seletor, botaoAcao, interruptor, campo, entrada, escolherArquivos } from '../ui.js';
 import { verDocumento } from './lancar.js';
@@ -21,10 +21,12 @@ export function render(raiz) {
   const docs = visiveis('documentos').sort((a, b) => String(b.enviadoEm).localeCompare(String(a.enviadoEm)));
   const tipos = C.TIPOS_DOC.filter((t) => pode('doc_' + t + '_ver'));
   if (!tipos.length) { raiz.appendChild(vazio('Seu acesso não inclui ver documentos.')); return; }
+  const mesRef = (d) => d.competencia || String(d.enviadoEm || '').slice(0, 7);
   tipos.forEach((t) => {
     const lista = docs.filter((d) => d.tipo === t);
     if (!lista.length) return;
-    raiz.appendChild(cartao(NOMES[t], lista.map((d) => h('div', { class: 'linha-doc' },
+    const ultimo = lista.filter((d) => d.status !== 'apagado').map(mesRef).filter(Boolean).sort().pop();
+    raiz.appendChild(cartao(NOMES[t] + (t !== 'nota' && t !== 'outros' && ultimo ? ' · último: ' + mesCurto(ultimo) : ''), lista.map((d) => h('div', { class: 'linha-doc' },
       h('div', null, h('strong', null, d.nome), h('br'), h('span', { class: 'texto-suave pequeno' }, d.status + ' · ' + nomePessoa(d.enviadoPor) + ' · ' + dataHoraBR(d.enviadoEm) +
         (d.lancamentos ? ' · ' + d.lancamentos + ' lançamento(s)' : '') + (d.observacoes ? ' · ' + d.observacoes : ''))),
       h('div', { class: 'linha-botoes' },
@@ -40,27 +42,54 @@ export function render(raiz) {
   });
   if (!docs.length) raiz.appendChild(vazio('Nenhum documento ainda.'));
   if (!iaDisponivel() && podeEnviar.some((t) => t !== 'nota')) {
-    if (tipos.some((t) => t !== 'nota')) raiz.appendChild(h('p', { class: 'nota' }, 'Extratos, faturas e holerites enviados ficam "aguardando leitura". A leitura automática usa a IA de quem tiver uma vinculada (Configurações). Sem IA, os lançamentos podem ser feitos à mão ou direto na planilha.'));
+    if (tipos.some((t) => t !== 'nota')) raiz.appendChild(h('p', { class: 'nota' }, 'Extratos, faturas e holerites (pode ser print da prévia) ficam "aguardando leitura". Todo dia às 21h o computador confere com o que já está lançado e lança só o que faltar; quem tem IA no celular pode ler na hora.'));
   }
 }
 
-async function escolherArquivo() {
-  const [arq] = await escolherArquivos({ accept: 'application/pdf,image/*' });
-  return arq;
+/** Mês de referência do documento (vira o nome do arquivo no Drive: "AA,MM", como nas pastas do Adrian).
+ * Sugestão: extrato e holerite = mês anterior; fatura = mês atual (vencimento). */
+function perguntarMes(tipo, quantos) {
+  return new Promise((ok) => {
+    const atual = hoje().slice(0, 7);
+    let mes = tipo === 'fatura' ? atual : C.somarMeses(atual, -1);
+    let feito = false;
+    abrirFolha('Mês do ' + (tipo === 'fatura' ? 'vencimento da fatura' : tipo === 'holerite' ? 'holerite (competência)' : 'extrato'), (corpo, fechar) => {
+      const opcoes = [];
+      for (let k = -1; k < 14; k++) { const m = C.somarMeses(atual, -k); opcoes.push({ valor: m, rotulo: mesNome(m) }); }
+      const comp = entrada({ placeholder: tipo === 'holerite' ? 'ex.: 13, plr, ferias (opcional)' : 'opcional', maxlength: '30', 'aria-label': 'Complemento do nome' });
+      corpo.appendChild(campo('Mês', seletor(opcoes, mes, (x) => { mes = x; })));
+      corpo.appendChild(campo('Complemento do nome', comp, 'O arquivo fica no Drive como "AA,MM" + complemento' + (quantos > 1 ? ' + número do print.' : '.')));
+      corpo.appendChild(botaoAcao('Enviar', () => { feito = true; fechar(); ok({ competencia: mes, complemento: comp.value.trim() }); }));
+    }, { aoFechar: () => { if (!feito) ok(null); } });
+  });
 }
 
 async function enviar(tipo) {
-  let arq = await escolherArquivo();
-  if (!arq) return;
-  if (arq.size > 10 * 1024 * 1024 && arq.type === 'application/pdf') { avisar('PDF maior que 10 MB não é aceito.', 'erro'); return; }
-  let blob = arq;
-  if (/^image\//.test(arq.type)) blob = await comprimir(arq);
-  else if (arq.type !== 'application/pdf') { avisar('Use PDF ou foto.', 'erro'); return; }
+  const varios = tipo === 'extrato' || tipo === 'fatura'; // prints da prévia: vários de uma vez
+  const arqs = await escolherArquivos({ accept: 'application/pdf,image/*', multiple: varios });
+  if (!arqs.length) return;
+  for (const arq of arqs) {
+    if (arq.size > 10 * 1024 * 1024 && arq.type === 'application/pdf') { avisar('PDF maior que 10 MB não é aceito.', 'erro'); return; }
+    if (!/^image\//.test(arq.type) && arq.type !== 'application/pdf') { avisar('Use PDF ou foto.', 'erro'); return; }
+  }
   const status = tipo === 'nota' || tipo === 'outros' ? 'anexo' : 'aguardando leitura';
-  const id = await guardarArquivo(blob, { tipo, nome: arq.name || (tipo + '_' + hoje()), status });
-  avisar('Documento na fila de envio.');
-  if (status === 'aguardando leitura' && iaDisponivel() && (await confirmar('Ler agora com a sua IA e gerar os lançamentos?', { ok: 'Ler agora', cancelar: 'Depois' }))) {
-    await lerERevisar(blob, { id, tipo, nome: arq.name });
+  let ref = { competencia: '', complemento: '' };
+  if (tipo === 'extrato' || tipo === 'fatura' || tipo === 'holerite') {
+    ref = await perguntarMes(tipo, arqs.length);
+    if (!ref) return;
+  }
+  let ultimo = null;
+  for (let i = 0; i < arqs.length; i++) {
+    const arq = arqs[i];
+    const blob = /^image\//.test(arq.type) ? await comprimir(arq) : arq;
+    const complemento = arqs.length > 1 ? ((ref.complemento || 'print') + ' ' + (i + 1)) : ref.complemento;
+    const id = await guardarArquivo(blob, { tipo, nome: arq.name || (tipo + '_' + hoje()), status, competencia: ref.competencia, complemento });
+    ultimo = { id, blob, nome: arq.name };
+  }
+  avisar(arqs.length > 1 ? arqs.length + ' arquivos na fila de envio.' : 'Documento na fila de envio.' +
+    (status === 'aguardando leitura' && !iaDisponivel() ? ' O computador confere e lança o que faltar na rotina das 21h.' : ''));
+  if (arqs.length === 1 && status === 'aguardando leitura' && iaDisponivel() && (await confirmar('Ler agora com a sua IA e gerar os lançamentos?', { ok: 'Ler agora', cancelar: 'Depois' }))) {
+    await lerERevisar(ultimo.blob, { id: ultimo.id, tipo, nome: ultimo.nome });
   }
 }
 
