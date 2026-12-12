@@ -412,3 +412,14 @@ export function possivelDuplicata(l, ignorarId) {
   return visiveis('lancamentos').find((x) => x.id !== ignorarId && x.data === l.data && Math.abs(Number(x.valor) - Number(l.valor)) < 0.01 &&
     (!est || C.normalizarEstab(x.estabelecimento || x.descricao) === est)) || null;
 }
+
+/** Aviso no app do mestre (12/12/2026, no lugar do e-mail): a partir do dia 11, extrato e holerite do mês anterior
+ *  que ainda não estão em Documentos (enviados pelo app ou salvos direto na pasta do Drive). */
+export function documentosFaltando(hj) {
+  hj = hj || hoje();
+  if (Number(hj.slice(8, 10)) < 11) return { mes: null, faltam: [] };
+  const atual = hj.slice(0, 7), ref = C.somarMeses(atual, -1);
+  const docs = visiveis('documentos').filter((d) => d.status !== 'apagado');
+  const tem = (tipo) => docs.some((d) => d.tipo === tipo && (d.competencia === ref || (!d.competencia && String(d.enviadoEm || '').slice(0, 7) >= atual)));
+  return { mes: ref, faltam: ['extrato', 'holerite'].filter((t) => !tem(t)) };
+}

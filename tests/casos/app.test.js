@@ -5,7 +5,7 @@ import { interpretarCupom } from '/web/js/leitura/ocr.js';
 import { interpretarQR } from '/web/js/leitura/qr.js';
 import { dividirNota } from '/web/js/telas/lancar.js';
 import { estado } from '/web/js/dados.js';
-import { agregadosAtuais, totaisMes, metas, pendentesDoMes, possivelDuplicata, mediasMensais, compararComMesAnterior, inflacaoDe, ondeComprar } from '/web/js/calc.js';
+import { agregadosAtuais, totaisMes, metas, pendentesDoMes, possivelDuplicata, mediasMensais, compararComMesAnterior, inflacaoDe, ondeComprar, documentosFaltando } from '/web/js/calc.js';
 import { interpretar, executar } from '/web/js/assistente-motor.js';
 
 const C = window.Comum;
@@ -99,6 +99,18 @@ teste('app: estratégia de compra compara tudo numa loja, 2 lojas e cada item no
   igual([e.uma.lojas[0].loja, e.uma.total], ['B', 53], 'B tem os 3 itens e é a mais barata entre as completas');
   igual([e.par.total, e.par.economia], [44.5, 8.5], 'par B+C: café na B, arroz e leite na C');
   igual(e.cadaItem, null, 'com 3 lojas não fica mais barato que o melhor par');
+});
+
+teste('app: aviso do mestre a partir do dia 11 quando falta extrato/holerite do mês anterior (sem e-mail)', () => {
+  estadoFicticio();
+  estado.t.documentos = new Map();
+  igual(documentosFaltando('2026-12-10').faltam, [], 'antes do dia 11 não avisa');
+  igual(documentosFaltando('2026-12-11'), { mes: '2026-11', faltam: ['extrato', 'holerite'] });
+  estado.t.documentos.set('D1', { id: 'D1', tipo: 'extrato', competencia: '2026-11', status: 'aguardando leitura' });
+  estado.t.documentos.set('D2', { id: 'D2', tipo: 'holerite', competencia: '2026-10', status: 'lido' });
+  igual(documentosFaltando('2026-12-20').faltam, ['holerite']);
+  estado.t.documentos.set('D3', { id: 'D3', tipo: 'holerite', competencia: '2026-11', status: 'apagado' });
+  igual(documentosFaltando('2026-12-20').faltam, ['holerite'], 'apagado não conta');
 });
 
 teste('app: totais somam pendências locais e nunca mostram categoria negativa (RF-42)', () => {

@@ -257,7 +257,7 @@
     ok(reg.includes('permissoes_alteradas') && reg.includes('Lançamentos dos outros: editar LIGADO'), 'alteração de permissão registrada (RF-07e)');
   });
 
-  teste('porteiro: documento com mês de referência ganha o nome padrão "AA,MM"; dia 11 avisa o que falta', async () => {
+  teste('porteiro: documento com mês de referência ganha o nome padrão "AA,MM"', async () => {
     const conta = await N.novaConta();
     const PDF = btoa('%PDF-1.4 teste 123456');
     let r = sucesso(N.pedido(conta.estado, 'documento_enviar', { id: novoId('D'), tipo: 'holerite', nome: 'Recibo_pagamento_xyz.pdf', mime: 'application/pdf', base64: PDF, competencia: '2026-03', complemento: 'plr' }, conta.sessaoMestre));
@@ -266,17 +266,6 @@
     igual(r.documento.nome, '26,12.pdf');
     r = sucesso(N.pedido(conta.estado, 'documento_enviar', { id: novoId('D'), tipo: 'nota', nome: 'nota_x.jpg', mime: 'image/jpeg', base64: JPEG, competencia: '2026-12' }, conta.sessaoMestre));
     igual(r.documento.nome, 'nota_x.jpg', 'nota mantém o nome');
-    const dia = Number(HOJE.slice(8, 10));
-    conta.estado.emails.length = 0;
-    N.rodar(conta.estado, 'conferirDocumentosDoMes()');
-    if (dia >= 11) {
-      ok(conta.estado.emails.length === 1 && /extrato/.test(conta.estado.emails[0].subject) && /holerite/.test(conta.estado.emails[0].subject), 'avisa extrato e holerite faltando');
-      const ref = C.somarMeses(MES, -1);
-      ['extrato', 'holerite'].forEach((t) => sucesso(N.pedido(conta.estado, 'documento_enviar', { id: novoId('D'), tipo: t, nome: 'x.pdf', mime: 'application/pdf', base64: PDF, competencia: ref }, conta.sessaoMestre)));
-      conta.estado.emails.length = 0;
-      N.rodar(conta.estado, 'conferirDocumentosDoMes()');
-      igual(conta.estado.emails.length, 0, 'com os dois enviados, para de avisar');
-    } else igual(conta.estado.emails.length, 0, 'antes do dia 11 não avisa');
   });
 
   teste('porteiro: arquivos colocados direto no Drive entram em Documentos e perdem o "Cópia de"', async () => {

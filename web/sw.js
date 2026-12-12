@@ -1,6 +1,6 @@
 /* Service worker: guarda o app para abrir sem internet (RF-49, RNF-03).
  * Os DADOS não passam por aqui: ficam no IndexedDB e a conversa com o porteiro/IA nunca é guardada em cache. */
-const CACHE_VERSAO = 'cg-86719a495907';
+const CACHE_VERSAO = 'cg-e59a0883293d';
 const CASCA = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/comum.js', 'js/config.js', 'js/util.js', 'js/db.js', 'js/transporte.js', 'js/api.js', 'js/dados.js', 'js/calc.js', 'js/ui.js',

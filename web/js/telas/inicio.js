@@ -1,7 +1,7 @@
 /* Início (RF-28): gasto do mês, previsto, meta, sobra real, o que ainda deve entrar, categorias e últimos lançamentos. */
 import { h, v, mesNome, pct, corCategoria } from '../util.js';
-import { pode, visiveis } from '../dados.js';
-import { resumoInicio, ultimosLancamentos } from '../calc.js';
+import { pode, visiveis, souMestre } from '../dados.js';
+import { resumoInicio, ultimosLancamentos, documentosFaltando } from '../calc.js';
 import { barra, cartao, vazio } from '../ui.js';
 import { linhaLancamento, linhaPendente, cabecalhoSecao } from './partes.js';
 import { abrirLancar } from './lancar.js';
@@ -11,6 +11,15 @@ export function render(raiz) {
   const r = resumoInicio();
   const casa = pode('totais_ver');
   const semDados = !visiveis('lancamentos').length && !r.total;
+
+  if (souMestre()) {
+    const f = documentosFaltando();
+    if (f.faltam.length) {
+      const nomes = { extrato: 'o extrato', holerite: 'o holerite' };
+      raiz.appendChild(h('a', { class: 'faixa-aviso faixa-documentos', href: '#/documentos' },
+        'Falta ' + f.faltam.map((t) => nomes[t]).join(' e ') + ' de ' + mesNome(f.mes) + ' — enviar pelo app ou salvar na pasta do Drive ›'));
+    }
+  }
 
   raiz.appendChild(h('section', { class: 'cartao destaque' },
     h('div', { class: 'kicker' }, mesNome(r.mes)),

@@ -582,7 +582,7 @@ var Comum = (function () {
  * Cada coluna: [campo, rótulo no cabeçalho, tipo, nuclear?]
  * tipo: t=texto, n=número, i=inteiro, d=data (AAAA-MM-DD), dh=data e hora (ISO), b=sim/não
  * nuclear = entra na assinatura que detecta edição manual feita na planilha. */
-var PORTEIRO_VERSAO = '1.2.1';
+var PORTEIRO_VERSAO = '1.2.2';
 var ESQUEMA_VERSAO = 3; // 2 (08/12/2026): abas Holerites, Entrada de Despesas e Melhorias; "IA vinculada" por aparelho · 3 (12/12/2026): metas com histórico (coluna "Vale desde")
 
 var ABAS = {
@@ -1987,7 +1987,6 @@ function backupAntesDeLote(motivo) {
 /** Gatilho diário: backup, aparar o registro. */
 function rotinaDiaria() {
   try { varrerPastasDocumentos(); } catch (e) { registrar('', 'varrer_pastas', 'erro', String(e && e.message || e)); }
-  try { conferirDocumentosDoMes(); } catch (e) { registrar('', 'conferir_documentos', 'erro', String(e && e.message || e)); }
   comCadeado(function () {
     fazerBackup('diário');
     var sh = planilha().getSheetByName(ABAS.registro.nome);
@@ -1996,27 +1995,6 @@ function rotinaDiaria() {
       if (excesso > 0) sh.deleteRows(2, excesso);
     }
   });
-}
-
-/** Melhoria de 12/12/2026: a partir do dia 11, confere se já chegaram o extrato e o holerite do mês anterior; se faltar,
- * avisa o mestre por e-mail todo dia até aparecer. Automático, sem IA. */
-function conferirDocumentosDoMes() {
-  var hoje = hojeISO(), dia = Number(hoje.slice(8, 10));
-  if (dia < 11) return;
-  var ref = Comum.somarMeses(hoje.slice(0, 7), -1);
-  var docs = new Tabela('documentos').ler().filter(function (d) { return d.status !== 'apagado'; });
-  var tem = function (tipo) {
-    return docs.some(function (d) { return d.tipo === tipo && (d.competencia === ref || (!d.competencia && String(d.enviadoEm || '').slice(0, 7) >= hoje.slice(0, 7))); });
-  };
-  var faltam = ['extrato', 'holerite'].filter(function (t) { return !tem(t); });
-  if (!faltam.length) return;
-  var nomes = { extrato: 'o extrato bancário', holerite: 'o holerite' };
-  var mes = ref.slice(5, 7) + '/' + ref.slice(0, 4);
-  var link = urlApp() ? urlApp() + '#/documentos' : '';
-  MailApp.sendEmail({ to: emailMestre(), subject: 'Controle de gastos: falta ' + faltam.map(function (t) { return nomes[t]; }).join(' e ') + ' de ' + mes,
-    body: 'Ainda não chegou ' + faltam.map(function (t) { return nomes[t]; }).join(' nem ') + ' de ' + mes + '. Envie pelo app (Mais → Documentos)' +
-      (link ? ': ' + link : '') + '.\n\nEste aviso se repete todo dia a partir do dia 11 até o documento aparecer.' });
-  registrar('', 'conferir_documentos', 'aviso', 'faltam ' + faltam.join(', ') + ' de ' + ref);
 }
 
 /** 12/12/2026: arquivos colocados DIRETO nas pastas do Drive (sem passar pelo app) entram em Documentos.

@@ -48,6 +48,7 @@ svg.icone { display: block; flex: none; }
 .aba.ativa { color: var(--acento); font-weight: 600; }
 .aba-lancar { flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--acento); color: #fff; justify-content: center; box-shadow: var(--sombra); margin-top: -18px; }
 .aba-lancar svg { width: 28px; height: 28px; }
+.faixa-aviso.faixa-documentos { margin: 0 0 12px; }
 .faixa-aviso { display: block; margin: 8px 16px 0; padding: 8px 12px; border-radius: var(--raio-peq); background: var(--acento-claro); color: var(--acento-escuro); text-decoration: none; font-size: 13px; font-weight: 600; }
 
 /* ───────── cartões e textos ───────── */
