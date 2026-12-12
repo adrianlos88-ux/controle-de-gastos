@@ -268,6 +268,17 @@
     igual(r.documento.nome, 'nota_x.jpg', 'nota mantém o nome');
   });
 
+  teste('porteiro: gasto escrito (texto) vai como nota aguardando transcrição; texto não vale para extrato nem com controle', async () => {
+    const conta = await N.novaConta();
+    const txt = (t) => btoa(String.fromCharCode(...new TextEncoder().encode(t)));
+    const r = sucesso(N.pedido(conta.estado, 'documento_enviar', { id: novoId('D'), tipo: 'nota', nome: 'texto_2026-12-12.txt', mime: 'text/plain', base64: txt('pix 113,29 pro Diogo 03/11, carona'), status: 'aguardando transcrição', observacoes: 'texto: pix 113,29 pro Diogo 03/11, carona' }, conta.sessaoMestre));
+    igual([r.documento.nome, r.documento.status], ['texto_2026-12-12.txt', 'aguardando transcrição']);
+    const ob = sucesso(N.pedido(conta.estado, 'documento_obter', { id: r.documento.id }, conta.sessaoMestre));
+    igual([ob.mime, new TextDecoder().decode(Uint8Array.from(atob(ob.base64), (c) => c.charCodeAt(0)))], ['text/plain', 'pix 113,29 pro Diogo 03/11, carona']);
+    erroCodigo(N.pedido(conta.estado, 'documento_enviar', { id: novoId('D'), tipo: 'extrato', nome: 'x.txt', mime: 'text/plain', base64: txt('qualquer coisa') }, conta.sessaoMestre), 'entrada_invalida', 'texto só para nota');
+    erroCodigo(N.pedido(conta.estado, 'documento_enviar', { id: novoId('D'), tipo: 'nota', nome: 'x.txt', mime: 'text/plain', base64: btoa('abc\u0000<script>') }, conta.sessaoMestre), 'entrada_invalida', 'caractere de controle recusado');
+  });
+
   teste('porteiro: arquivos colocados direto no Drive entram em Documentos e perdem o "Cópia de"', async () => {
     const conta = await N.novaConta();
     const pastas = JSON.parse(N.rodar(conta.estado, "config('pastas')"));

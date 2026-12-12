@@ -118,6 +118,7 @@ a.cartao { color: inherit; text-decoration: none; }
 .linha-valor { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--divisor); font-size: 14px; }
 .linha-valor:last-child { border-bottom: 0; }
 .linha-valor.melhor { font-weight: 700; }
+.texto-livre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .estrategia-loja { padding: 6px 0; border-bottom: 1px solid var(--divisor); }
 .estrategia-loja .linha-valor { border-bottom: 0; padding: 0; }
 details summary { cursor: pointer; padding: 8px 0; font-size: 14px; color: var(--primaria, inherit); }

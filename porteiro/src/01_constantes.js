@@ -2,7 +2,7 @@
  * Cada coluna: [campo, rótulo no cabeçalho, tipo, nuclear?]
  * tipo: t=texto, n=número, i=inteiro, d=data (AAAA-MM-DD), dh=data e hora (ISO), b=sim/não
  * nuclear = entra na assinatura que detecta edição manual feita na planilha. */
-var PORTEIRO_VERSAO = '1.2.2';
+var PORTEIRO_VERSAO = '1.3.0';
 var ESQUEMA_VERSAO = 3; // 2 (08/12/2026): abas Holerites, Entrada de Despesas e Melhorias; "IA vinculada" por aparelho · 3 (12/12/2026): metas com histórico (coluna "Vale desde")
 
 var ABAS = {
@@ -112,6 +112,6 @@ var LIMITES = {
   backupsMax: 14
 };
 
-var MIMES_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
+var MIMES_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf', 'text/plain']; // text/plain: gasto escrito para o PC interpretar (só nota, 12/12/2026)
 
 var ACOES_SEM_SESSAO = ['ping', 'resgatar_convite'];

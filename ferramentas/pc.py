@@ -12,7 +12,8 @@ Uso:
   python ferramentas/pc.py concluir <transcricao.json> [--forcar] [--simular]
   python ferramentas/pc.py lancar <nota.json> [--forcar] [--simular]   # nota sem foto pendente (ex.: conversa do claude.ai)
   python ferramentas/pc.py lancamentos --de AAAA-MM-DD --ate AAAA-MM-DD      # o que já está lançado (para conciliar extrato/fatura)
-  python ferramentas/pc.py marcar-lido <doc_id> --lancados N [--obs TEXTO]   # extrato/fatura/holerite já conferido
+  python ferramentas/pc.py marcar-lido <doc_id> --lancados N [--obs TEXTO]   # extrato/fatura/holerite (ou texto do app) já conferido
+  python ferramentas/pc.py reclassificar <lanc_id> [--categoria C --subcategoria S --grupo G --descricao D --obs TEXTO] [--simular]
   python ferramentas/pc.py melhorias [--todas] [--json]
   python ferramentas/pc.py marcar-melhoria <id> <nova|em análise|feita|descartada> [--resposta TEXTO]
   python ferramentas/pc.py sair                          # desconecta este computador
@@ -227,12 +228,16 @@ def cmd_pendentes(a):
         arquivos = []
         for i, doc in enumerate([d] + item['partes']):
             r = chamar(cfg['url'], 'documento_obter', {'id': doc['id']}, cfg['sessao'], timeout=120)
-            ext = '.pdf' if 'pdf' in (r.get('mime') or '') else ('.png' if 'png' in (r.get('mime') or '') else '.jpg')
+            m_ = r.get('mime') or ''
+            ext = '.pdf' if 'pdf' in m_ else ('.png' if 'png' in m_ else ('.txt' if m_.startswith('text/') else '.jpg'))
             nome = '%s_parte%d%s' % (d['id'], i + 1, ext)
             (pasta / nome).write_bytes(base64.b64decode(r['base64']))
             arquivos.append(str(pasta / nome))
         info = {'doc_id': d['id'], 'enviadoPor': d.get('enviadoPor'), 'quem': nome_pessoa(s, d.get('enviadoPor')),
                 'enviadoEm': d.get('enviadoEm'), 'observacoes': d.get('observacoes') or '', 'arquivos': arquivos}
+        textos = [Path(x).read_text(encoding='utf-8', errors='replace') for x in arquivos if x.endswith('.txt')]
+        if textos:  # gasto escrito no app ("Escrever o gasto"): interpretar o texto, não há foto
+            info['texto'] = '\n'.join(textos)
         manifesto['notas'].append(info)
         print('• %s — nota de %s, enviada em %s, %d foto(s): %s' % (d['id'], info['quem'], str(d.get('enviadoEm'))[:16],
                                                                     len(arquivos), ', '.join(Path(x).name for x in arquivos)))
@@ -358,6 +363,35 @@ def cmd_marcar_lido(a):
     print('Documento %s marcado como lido (%d lançamento(s)).' % (r['documento']['id'], a.lancados))
 
 
+CAMPOS_INTERNOS = {'id', 'versao', 'seq', 'hash', 'lancadoPor', 'lancadoEm', 'alteradoPor', 'alteradoEm', '_local'}
+
+
+def cmd_reclassificar(a):
+    """Corrige um lançamento existente (ex.: o Adrian explicou por texto um Pix que já veio do extrato)."""
+    cfg = ler_config()
+    s = sincronizar(cfg)
+    l = next((x for x in s['tabelas']['lancamentos']['alterados'] if x['id'] == a.lanc_id), None)
+    if not l:
+        raise ErroPC('lançamento não encontrado: ' + a.lanc_id)
+    d = {k: v for k, v in l.items() if k not in CAMPOS_INTERNOS}
+    for campo in ('categoria', 'subcategoria', 'grupo', 'descricao'):
+        if getattr(a, campo):
+            d[campo] = getattr(a, campo)
+    if a.obs:
+        d['observacoes'] = ((d.get('observacoes') or '') + ' ' + a.obs).strip()[:500]
+    if d.get('grupo') not in GRUPOS:
+        raise ErroPC('grupo inválido: %s' % d.get('grupo'))
+    print('%s %s R$ %.2f: %s | %s/%s %s' % (l['id'], l['data'], l['valor'], d['descricao'], d['categoria'], d['subcategoria'], d['grupo']))
+    if a.simular:
+        print('(simulação: nada foi gravado)')
+        return
+    r = sincronizar(cfg, [{'op_id': novo_id('o'), 'tabela': 'lancamentos', 'acao': 'alterar', 'id': l['id'], 'versao': l['versao'], 'dados': d}])
+    st = r['resultados'][0]
+    if st.get('status') != 'ok':
+        raise ErroPC('não gravou: %s' % st)
+    print('Lançamento atualizado.')
+
+
 def cmd_lancar(a):
     """Grava notas que não vieram de foto do app (ex.: transcritas na conversa do claude.ai) como lançamentos + itens."""
     cfg = ler_config()
@@ -456,6 +490,10 @@ def main(argv=None):
     p = sp.add_parser('lancamentos'); p.add_argument('--de'); p.add_argument('--ate'); p.set_defaults(f=cmd_lancamentos)
     p = sp.add_parser('marcar-lido'); p.add_argument('doc_id'); p.add_argument('--lancados', type=int, default=0); p.add_argument('--obs')
     p.set_defaults(f=cmd_marcar_lido)
+    p = sp.add_parser('reclassificar'); p.add_argument('lanc_id')
+    for c in ('--categoria', '--subcategoria', '--grupo', '--descricao', '--obs'):
+        p.add_argument(c)
+    p.add_argument('--simular', action='store_true'); p.set_defaults(f=cmd_reclassificar)
     p = sp.add_parser('lancar'); p.add_argument('arquivo'); p.add_argument('--forcar', action='store_true')
     p.add_argument('--simular', action='store_true'); p.set_defaults(f=cmd_lancar)
     p = sp.add_parser('melhorias'); p.add_argument('--todas', action='store_true'); p.add_argument('--json', action='store_true')

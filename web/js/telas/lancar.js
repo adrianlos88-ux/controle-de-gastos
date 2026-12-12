@@ -29,7 +29,34 @@ export function abrirLancar(pre) {
       opcao('camera', 'Fotografar a nota', 'pega o QR code sozinho; uma ou mais fotos (nota longa)', () => fluxoFotos(null, true)),
       opcao('documento', 'Escolher foto da galeria', 'foto já tirada ou print do cupom', () => fluxoFotos(null, false)),
       opcao('teclado', 'Digitar a chave de 44 dígitos', 'quando o QR está apagado', fluxoChave),
-      opcao('lapis', 'Lançar à mão', 'Pix, dinheiro, gasto sem nota', () => abrirFormulario({})));
+      opcao('lapis', 'Lançar à mão', 'Pix, dinheiro, gasto sem nota', () => abrirFormulario({})),
+      destinoTexto() ? opcao('balao', 'Escrever o gasto', 'do seu jeito; ' + destinoTexto() + ' interpreta e lança', fluxoTexto) : null);
+  });
+}
+
+/** Quem interpreta o texto: o computador do próprio usuário (IA vinculada lá) ou outra pessoa da casa com IA. */
+function destinoTexto() {
+  if (!pode('doc_nota_enviar')) return '';
+  const outros = (estado.casa && estado.casa.comIa || []).filter((n) => n !== (estado.pessoa && estado.pessoa.nome));
+  if (estado.pessoa && estado.pessoa.ia) return 'o computador';
+  return outros.length ? outros.join(' / ') : '';
+}
+
+/** "Escrever o gasto" (12/12/2026): texto livre, ex. "pix 113,29 pro Diogo dia 03/11, carona do trabalho".
+ *  Vai como nota "aguardando transcrição" (igual à foto); quem tem IA interpreta, lança e pergunta o que faltar. */
+function fluxoTexto() {
+  abrirFolha('Escrever o gasto', (corpo, fechar) => {
+    const ta = h('textarea', { class: 'entrada', rows: '4', maxlength: '290', 'aria-label': 'Gasto em texto livre',
+      placeholder: 'Ex.: pix 113,29 pro Diogo dia 03/11, carona do trabalho' });
+    corpo.appendChild(h('p', { class: 'texto-suave' }, 'Escreva valor, data, para quem/onde e o motivo. ' + destinoTexto().replace(/^o /, 'O ') + ' interpreta e lança no seu nome; se faltar alguma informação, pergunta.'));
+    corpo.appendChild(campo('Gasto', ta));
+    corpo.appendChild(botaoAcao('Enviar', async () => {
+      const t = ta.value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
+      if (t.length < 5) throw new Error('Escreva o gasto (valor, data e motivo).');
+      await guardarArquivo(new Blob([t], { type: 'text/plain' }), { tipo: 'nota', nome: 'texto_' + hoje() + '.txt', status: 'aguardando transcrição', observacoes: 'texto: ' + t });
+      fechar();
+      avisar('Enviado. ' + destinoTexto().replace(/^o /, 'O ') + ' vai interpretar e lançar.');
+    }));
   });
 }
 
@@ -485,6 +512,11 @@ export async function verDocumento(id) {
   const bin = atob(r.base64);
   const u8 = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  if (/^text\/plain/.test(r.mime)) { // gasto escrito: mostra o texto (nunca como HTML)
+    const texto = new TextDecoder().decode(Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0)));
+    abrirFolha('Gasto escrito', (corpo) => corpo.appendChild(h('p', { class: 'texto-livre' }, texto)));
+    return;
+  }
   const tipo = /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(r.mime) ? r.mime : 'application/octet-stream';
   const url = URL.createObjectURL(new Blob([u8], { type: tipo }));
   abrirFolha(r.nome || 'Documento', (corpo) => {

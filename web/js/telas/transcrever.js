@@ -11,6 +11,14 @@ export function render(raiz) {
   if (!docs.length) { raiz.appendChild(vazio('Nenhuma nota aguardando transcrição.')); return; }
   raiz.appendChild(cartao(null, docs.map((d) => {
     const partes = visiveis('documentos').filter((x) => x.id !== d.id && d.observacoes && x.observacoes && x.observacoes.split(' · ')[0] === d.observacoes.split(' · ')[0]);
+    const texto = /^texto: /.test(d.observacoes || '') ? d.observacoes.slice(7) : null;
+    if (texto !== null) { // gasto escrito: a pessoa com IA lê e lança à mão (a IA do app lê fotos)
+      return h('div', { class: 'linha-doc' },
+        h('div', null, h('strong', null, 'Gasto escrito por ' + nomePessoa(d.enviadoPor)), h('br'), h('span', { class: 'texto-livre' }, texto), h('br'),
+          h('span', { class: 'texto-suave pequeno' }, dataHoraBR(d.enviadoEm))),
+        h('div', { class: 'linha-botoes' },
+          botaoAcao('Lançar', async () => abrirFormulario({ fotos: [], fonte: 'texto de ' + nomePessoa(d.enviadoPor), transcricao: d }))));
+    }
     return h('div', { class: 'linha-doc' },
       h('div', null, h('strong', null, 'Nota de ' + nomePessoa(d.enviadoPor)), h('br'), h('span', { class: 'texto-suave pequeno' }, dataHoraBR(d.enviadoEm) + (partes.length ? ' · ' + (partes.length + 1) + ' fotos' : ''))),
       h('div', { class: 'linha-botoes' },

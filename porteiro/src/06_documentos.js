@@ -23,7 +23,7 @@ function nomePadrao(tipo, competencia, complemento, mime) {
 }
 
 function nomeArquivoSeguro(nome, mime) {
-  var ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'application/pdf': '.pdf' }[mime] || '';
+  var ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'application/pdf': '.pdf', 'text/plain': '.txt' }[mime] || '';
   var base = Comum.limitarTexto(nome, 80).replace(/[\\/:*?"<>|\u0000-\u001F]+/g, '_').replace(/\.[A-Za-z0-9]{1,5}$/, '');
   if (!base) base = 'documento';
   return base + ext;
@@ -32,6 +32,11 @@ function nomeArquivoSeguro(nome, mime) {
 /** Confere a "assinatura" binária do arquivo (impede, por ex., HTML disfarçado de imagem). */
 function conteudoConfere(bytes, mime) {
   function b(i) { return (bytes[i] + 256) % 256; }
+  if (mime === 'text/plain') { // texto curto, sem caracteres de controle (só tab e quebra de linha)
+    if (!bytes.length || bytes.length > 2000) return false;
+    for (var k = 0; k < bytes.length; k++) { var c = b(k); if (c < 32 && c !== 9 && c !== 10 && c !== 13) return false; }
+    return true;
+  }
   if (bytes.length < 12) return false;
   if (mime === 'image/jpeg') return b(0) === 0xFF && b(1) === 0xD8 && b(2) === 0xFF;
   if (mime === 'image/png') return b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4E && b(3) === 0x47;
@@ -54,6 +59,7 @@ function acaoDocumentoEnviar(ctx, d) {
   exigirPerm(ctx, 'doc_' + d.tipo + '_enviar');
   exigir(idValido(d.id), 'entrada_invalida', 'id inválido');
   exigir(MIMES_PERMITIDOS.indexOf(d.mime) >= 0, 'entrada_invalida', 'Tipo de arquivo não permitido (use foto ou PDF).');
+  exigir(d.mime !== 'text/plain' || d.tipo === 'nota', 'entrada_invalida', 'Texto só vale para gasto escrito (nota).');
   exigir(typeof d.base64 === 'string' && d.base64.length > 0 && d.base64.length <= Math.ceil(LIMITES.arquivoMax * 4 / 3) + 8,
     'entrada_invalida', 'Arquivo grande demais (máximo 10 MB).');
   var status = d.status || STATUS_ENVIO[d.tipo][0];
@@ -258,7 +264,7 @@ function varrerPastasDocumentos() {
         var limpo = nome.replace(/^c[óo]pia de\s+/i, '');
         if (mime === 'application/pdf' && !/\.pdf$/i.test(limpo)) limpo += '.pdf';
         if (limpo !== nome) { f.setName(limpo); renomeados++; }
-        if (conhecidos[f.getId()] || ['extrato', 'fatura', 'holerite'].indexOf(tipo) < 0 || MIMES_PERMITIDOS.indexOf(mime) < 0) continue;
+        if (conhecidos[f.getId()] || ['extrato', 'fatura', 'holerite'].indexOf(tipo) < 0 || MIMES_PERMITIDOS.indexOf(mime) < 0 || mime === 'text/plain') continue;
         var m = limpo.match(/^(\d{2}),(0[1-9]|1[0-2])(?!\d)/);
         var comp = m ? '20' + m[1] + '-' + m[2] : '';
         var antigo = !!comp && comp < (tipo === 'fatura' ? atual : anterior);
