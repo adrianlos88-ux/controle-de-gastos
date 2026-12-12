@@ -9,6 +9,7 @@ function acoes() {
     documento_obter: acaoDocumentoObter,
     documento_apagar: acaoDocumentoApagar,
     documento_status: acaoDocumentoStatus,
+    documentos_varrer: acaoDocumentosVarrer,
     transcricao_concluir: acaoTranscricaoConcluir,
     pessoas_listar: acaoPessoasListar,
     pessoa_convidar: acaoPessoaConvidar,

@@ -157,7 +157,10 @@ conexão depois de uma remoção (use o PIN); o Google mostra o aviso "app não 
 
 ## 7b. Rotinas automáticas
 
-- **Porteiro (gatilho diário do Apps Script)**: backup, poda do Registro e, a partir do dia 11, `conferirDocumentosDoMes`: se ainda não
+- **Porteiro (gatilho diário do Apps Script)**: `varrerPastasDocumentos` (arquivos colocados **direto nas pastas do Drive**
+  entram em Documentos: tira o "Cópia de " do nome, completa ".pdf", mês pelo nome "AA,MM"; extrato/holerite antes do mês anterior
+  e fatura com vencimento antes do mês atual entram como "lido", o resto "aguardando leitura" — também roda quando o PC pede,
+  ação `documentos_varrer`, só mestre), backup, poda do Registro e, a partir do dia 11, `conferirDocumentosDoMes`: se ainda não
   há extrato e holerite do mês anterior em Documentos, manda e-mail ao mestre — todo dia até chegarem. Sem IA.
 - **PC (tarefa agendada "transcrever-notas-do-app", 21h)**: `pc.py pendentes` baixa notas "aguardando transcrição" e
   extratos/faturas/holerites "aguardando leitura" (inclusive prints da prévia). Notas → `pc.py concluir`; documentos → conferir com
@@ -167,7 +170,7 @@ conexão depois de uma remoção (use o PIN); o Google mostra o aviso "app não 
 
 `python ferramentas/servidor_teste.py` e abrir:
 
-- `http://127.0.0.1:8790/tests/unit.html` — **74 testes**: regras comuns, porteiro no emulador (configuração, atualização
+- `http://127.0.0.1:8790/tests/unit.html` — **75 testes**: regras comuns, porteiro no emulador (configuração, atualização
   automática de esquema, convites, sessões, permissões e categorias restritas, injeção de fórmula, conversão automática, conflitos,
   reenvio, edição manual da planilha, documentos, transcrição e aviso por e-mail, IA por aparelho, melhorias, holerites com
   permissão, aba Entrada de Despesas, importação, desempenho

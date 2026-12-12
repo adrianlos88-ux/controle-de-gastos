@@ -190,6 +190,14 @@ def cmd_status(a):
 
 def cmd_pendentes(a):
     cfg = ler_config()
+    # arquivos colocados direto nas pastas do Drive entram em Documentos antes de listar (só o mestre pode)
+    try:
+        v = chamar(cfg['url'], 'documentos_varrer', {}, cfg['sessao'], timeout=180)
+        if v.get('novos') or v.get('renomeados'):
+            print('Drive: %d arquivo(s) novo(s) registrado(s), %d renomeado(s).' % (v.get('novos', 0), v.get('renomeados', 0)))
+    except ErroPC as e:
+        if 'sem_permissao' not in str(e) and 'acao' not in str(e):
+            print('aviso: não deu para varrer as pastas do Drive (%s)' % e)
     s = sincronizar(cfg)
     pend = docs_pendentes(s)
     pasta = Path(a.pasta) if a.pasta else pasta_config() / 'pendentes'

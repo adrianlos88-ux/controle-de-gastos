@@ -279,6 +279,26 @@
     } else igual(conta.estado.emails.length, 0, 'antes do dia 11 não avisa');
   });
 
+  teste('porteiro: arquivos colocados direto no Drive entram em Documentos e perdem o "Cópia de"', async () => {
+    const conta = await N.novaConta();
+    const pastas = JSON.parse(N.rodar(conta.estado, "config('pastas')"));
+    const arqs = conta.estado.drive.arquivos;
+    const novo = (tipo, nome, mime) => { const id = 'FX' + Object.keys(arqs).length; arqs[id] = { id, nome, pasta: pastas[tipo], mime: mime || 'application/pdf', conteudo: btoa('%PDF-1.4 x'), criado: new Date().toISOString(), lixeira: false }; return id; };
+    const ant = C.somarMeses(MES, -1), velho = C.somarMeses(MES, -3);
+    const aa = (m) => m.slice(2, 4) + ',' + m.slice(5, 7);
+    const idE = novo('extrato', 'Cópia de ' + aa(ant)), idV = novo('extrato', 'Cópia de ' + aa(velho) + '.pdf'), idF = novo('fatura', aa(MES)),
+      idX = novo('fatura', 'Cópia de Problema.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), idN = novo('nota', 'Cópia de Nota 1.pdf');
+    const r = sucesso(N.pedido(conta.estado, 'documentos_varrer', {}, conta.sessaoMestre));
+    igual([r.novos, r.aguardando.length, r.renomeados], [3, 2, 5], "5 renomeados: 4 sem o Cópia de + 1 só com .pdf");
+    igual([arqs[idE].nome, arqs[idV].nome, arqs[idF].nome, arqs[idX].nome, arqs[idN].nome], [aa(ant) + '.pdf', aa(velho) + '.pdf', aa(MES) + '.pdf', 'Problema.xlsx', 'Nota 1.pdf']);
+    const docs = N.rodar(conta.estado, "new Tabela('documentos').ler()");
+    const por = (id) => docs.find((d) => d.arquivo === id);
+    igual([por(idE).status, por(idE).competencia, por(idV).status, por(idF).status], ['aguardando leitura', ant, 'lido', 'aguardando leitura']);
+    ok(!por(idX) && !por(idN), 'planilha e nota não viram extrato/fatura');
+    igual(sucesso(N.pedido(conta.estado, 'documentos_varrer', {}, conta.sessaoMestre)).novos, 0, 'não registra duas vezes');
+        erroCodigo(N.pedido(conta.estado, 'documentos_varrer', {}, N.conectarConvidado(conta, 'bia@exemplo.com')), 'sem_permissao', 'só o mestre varre');
+  });
+
   teste('porteiro: metas guardam histórico (cada mês herda; mudar vale a partir do mês)', async () => {
     const conta = await N.novaConta();
     let r = sucesso(sync(conta.estado, conta.sessaoMestre, [op('metas', 'criar', novoId('M'), { categoria: 'Alimentação', subcategoria: '', valor: 2000, desde: '' })]));

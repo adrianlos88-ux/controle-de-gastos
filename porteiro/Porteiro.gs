@@ -582,7 +582,7 @@ var Comum = (function () {
  * Cada coluna: [campo, rótulo no cabeçalho, tipo, nuclear?]
  * tipo: t=texto, n=número, i=inteiro, d=data (AAAA-MM-DD), dh=data e hora (ISO), b=sim/não
  * nuclear = entra na assinatura que detecta edição manual feita na planilha. */
-var PORTEIRO_VERSAO = '1.2.0';
+var PORTEIRO_VERSAO = '1.2.1';
 var ESQUEMA_VERSAO = 3; // 2 (08/12/2026): abas Holerites, Entrada de Despesas e Melhorias; "IA vinculada" por aparelho · 3 (12/12/2026): metas com histórico (coluna "Vale desde")
 
 var ABAS = {
@@ -1986,6 +1986,7 @@ function backupAntesDeLote(motivo) {
 
 /** Gatilho diário: backup, aparar o registro. */
 function rotinaDiaria() {
+  try { varrerPastasDocumentos(); } catch (e) { registrar('', 'varrer_pastas', 'erro', String(e && e.message || e)); }
   try { conferirDocumentosDoMes(); } catch (e) { registrar('', 'conferir_documentos', 'erro', String(e && e.message || e)); }
   comCadeado(function () {
     fazerBackup('diário');
@@ -2016,6 +2017,53 @@ function conferirDocumentosDoMes() {
     body: 'Ainda não chegou ' + faltam.map(function (t) { return nomes[t]; }).join(' nem ') + ' de ' + mes + '. Envie pelo app (Mais → Documentos)' +
       (link ? ': ' + link : '') + '.\n\nEste aviso se repete todo dia a partir do dia 11 até o documento aparecer.' });
   registrar('', 'conferir_documentos', 'aviso', 'faltam ' + faltam.join(', ') + ' de ' + ref);
+}
+
+/** 12/12/2026: arquivos colocados DIRETO nas pastas do Drive (sem passar pelo app) entram em Documentos.
+ * - Tira o "Cópia de " do nome (o Drive põe ao copiar de outra pasta) e completa ".pdf" quando falta.
+ * - Extrato, fatura e holerite ainda não registrados viram documentos com o mês tirado do nome "AA,MM".
+ *   Mês já coberto antes do app (extrato/holerite antes do mês anterior; fatura com vencimento antes do mês atual)
+ *   entra como "lido"; o resto fica "aguardando leitura" para a rotina do PC conferir e lançar o que faltar.
+ * Roda na rotina diária e quando o PC pede (pc.py pendentes). */
+function varrerPastasDocumentos() {
+  return comCadeado(function () {
+    var tab = new Tabela('documentos');
+    var conhecidos = {};
+    tab.ler().forEach(function (d) { if (d.arquivo) conhecidos[d.arquivo] = true; });
+    var atual = hojeISO().slice(0, 7), anterior = Comum.somarMeses(atual, -1);
+    var novos = [], renomeados = 0;
+    Comum.TIPOS_DOC.forEach(function (tipo) {
+      var pasta;
+      try { pasta = pastaDoTipo(tipo); } catch (e) { return; }
+      var it = pasta.getFiles();
+      while (it.hasNext()) {
+        var f = it.next(), nome = f.getName(), mime = f.getMimeType();
+        var limpo = nome.replace(/^c[óo]pia de\s+/i, '');
+        if (mime === 'application/pdf' && !/\.pdf$/i.test(limpo)) limpo += '.pdf';
+        if (limpo !== nome) { f.setName(limpo); renomeados++; }
+        if (conhecidos[f.getId()] || ['extrato', 'fatura', 'holerite'].indexOf(tipo) < 0 || MIMES_PERMITIDOS.indexOf(mime) < 0) continue;
+        var m = limpo.match(/^(\d{2}),(0[1-9]|1[0-2])(?!\d)/);
+        var comp = m ? '20' + m[1] + '-' + m[2] : '';
+        var antigo = !!comp && comp < (tipo === 'fatura' ? atual : anterior);
+        var doc = { id: novoId('D'), tipo: tipo, nome: Comum.limitarTexto(limpo, 120), arquivo: f.getId(), enviadoPor: emailMestre(),
+          enviadoEm: f.getDateCreated().toISOString(), status: antigo ? 'lido' : 'aguardando leitura', lancamentos: 0,
+          observacoes: antigo ? 'Colocado direto no Drive; mês já lançado antes do app.' : 'Colocado direto no Drive.',
+          apagadoEm: '', competencia: comp, versao: 1, seq: proximoSeq() };
+        tab.normalizar(doc);
+        doc.hash = tab.assinatura(doc);
+        novos.push(doc);
+      }
+    });
+    if (novos.length) tab.inserir(novos);
+    var aguardando = novos.filter(function (d) { return d.status === 'aguardando leitura'; });
+    if (novos.length || renomeados) registrar('', 'varrer_pastas', 'ok', novos.length + ' novo(s), ' + aguardando.length + ' aguardando leitura, ' + renomeados + ' renomeado(s)');
+    return { novos: novos.length, aguardando: aguardando.map(function (d) { return d.tipo + ' ' + d.nome; }), renomeados: renomeados };
+  });
+}
+
+function acaoDocumentosVarrer(ctx) {
+  exigirMestre(ctx);
+  return varrerPastasDocumentos();
 }
 
 /* ===== 08_pessoas.js ===== */
@@ -2229,6 +2277,7 @@ function acoes() {
     documento_obter: acaoDocumentoObter,
     documento_apagar: acaoDocumentoApagar,
     documento_status: acaoDocumentoStatus,
+    documentos_varrer: acaoDocumentosVarrer,
     transcricao_concluir: acaoTranscricaoConcluir,
     pessoas_listar: acaoPessoasListar,
     pessoa_convidar: acaoPessoaConvidar,

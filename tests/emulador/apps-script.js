@@ -202,6 +202,8 @@
     function Arquivo(id) { this.d = estado.drive.arquivos[id]; if (!this.d) throw erroApps('Arquivo não encontrado: ' + id); }
     Arquivo.prototype.getId = function () { return this.d.id; };
     Arquivo.prototype.getName = function () { return this.d.nome; };
+    Arquivo.prototype.setName = function (n) { this.d.nome = n; return this; };
+    Arquivo.prototype.getMimeType = function () { return this.d.mime; };
     Arquivo.prototype.getBlob = function () { if (this.d.lixeira) throw erroApps('Arquivo na lixeira'); return new Blob(deB64(this.d.conteudo || ''), this.d.mime, this.d.nome); };
     Arquivo.prototype.setTrashed = function (t) { this.d.lixeira = !!t; return this; };
     Arquivo.prototype.isTrashed = function () { return !!this.d.lixeira; };
