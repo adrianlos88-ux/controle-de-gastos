@@ -1,8 +1,10 @@
-/* Assistente (RF-34): texto e voz, só despesas, sem sugestões na tela; IA opcional só para entender a pergunta. */
-import { h, adicionar, limpar, hoje } from '../util.js';
-import { pode, estado } from '../dados.js';
-import { interpretar, executar } from '../assistente-motor.js';
-import { iaDisponivel, interpretarPerguntaComIA } from '../ia.js';
+/* Assistente (RF-34): texto e voz, só despesas, sem sugestões na tela.
+ * Sem IA: motor por regras (assistente-motor.js). Com IA vinculada neste aparelho (v1.4): a IA conversa e consulta os dados
+ * por ferramentas — quem calcula é o app (RF-62); se a IA falhar, cai no motor por regras (RF-63). */
+import { h, adicionar, limpar } from '../util.js';
+import { pode } from '../dados.js';
+import { interpretar, executar, ferramentasIA } from '../assistente-motor.js';
+import { iaDisponivel, responderComFerramentas } from '../ia.js';
 import { vazio } from '../ui.js';
 import { icone } from '../icones.js';
 
@@ -31,17 +33,30 @@ export function render(raiz) {
     campo.value = '';
     conversa.push({ de: 'eu', texto });
     desenhar();
-    let q = interpretar(texto, ultimaConsulta), fonte = 'resposta calculada pelos lançamentos';
-    if (q.intencao === 'nao_entendi' && iaDisponivel()) {
+    const historico = conversa.slice(0, -1);
+    let avisoIA = '';
+    if (iaDisponivel()) {
+      const pensando = { de: 'app', texto: 'Consultando…', fonte: '' };
+      conversa.push(pensando);
+      desenhar();
       try {
-        const tax = estado.taxonomia.filter((t) => t.mostrar && !t.foraTotais).map((t) => t.categoria + '/' + t.subcategoria).join('; ');
-        q = await interpretarPerguntaComIA(texto, { hoje: hoje(), taxonomia: tax });
-        fonte = 'pergunta interpretada pela IA · números calculados pelos lançamentos';
-      } catch (e) { fonte = 'IA indisponível (' + e.message + ')'; }
+        const r = await responderComFerramentas(texto, historico.filter((m) => !m.recusa || m.de === 'eu'), ferramentasIA());
+        conversa.splice(conversa.indexOf(pensando), 1);
+        conversa.push({ de: 'app', texto: r.texto, fonte: 'resposta da IA · números calculados pelo app (' + r.consultas + ' consulta' + (r.consultas === 1 ? '' : 's') + ')' });
+        ultimaConsulta = null;
+        desenhar();
+        return;
+      } catch (e) {
+        conversa.splice(conversa.indexOf(pensando), 1);
+        avisoIA = 'IA indisponível (' + e.message + ') — ';
+      }
     }
+    const q = interpretar(texto, ultimaConsulta);
     const r = executar(q);
     if (q.intencao !== 'nao_entendi' && q.intencao !== 'fora_do_escopo') ultimaConsulta = q; // só na memória desta tela; nada é gravado
-    conversa.push({ de: 'app', texto: r.texto, linhas: r.linhas, recusa: r.tipo === 'recusa', fonte: r.tipo === 'recusa' || q.intencao === 'nao_entendi' ? '' : fonte });
+    const semFonte = r.tipo === 'recusa' || q.intencao === 'nao_entendi';
+    conversa.push({ de: 'app', texto: r.texto, linhas: r.linhas, recusa: r.tipo === 'recusa',
+      fonte: avisoIA + (semFonte ? '' : 'resposta calculada pelos lançamentos') });
     desenhar();
   };
   campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') enviar(); });

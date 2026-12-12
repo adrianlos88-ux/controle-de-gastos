@@ -91,6 +91,14 @@ Reenviar a mesma operação nunca duplica (o ID do registro é gerado no aparelh
   de todas as lojas** por produto → (a) comparação com a média do mês anterior na hora de lançar; (b) série mês a mês ponderada pelo
   gasto, com "carrega o preço" de até 3 meses e corte de variações fora de 0,5×…2× (embalagem diferente), encadeada em 3/6/12 meses.
 - `assistente-motor.js`: perguntas por regras (período — hoje, ontem, esta semana, últimos N dias, mês —, categoria, loja, forma de pagamento, comparação com o mês anterior); lembra a pergunta anterior só na memória da tela ("e em novembro?"), nada é gravado; recusa renda/saldo/investimentos.
+  **v1.4 (12/12/2026)** — o motor sem IA também entende **produtos das notas** (aba Itens, ligados ao lançamento): grupos (limpeza, higiene,
+  hortifrúti, carnes, laticínios, bebidas, doces) ou nome de produto já comprado; intenções "tem/existe", preço por loja (última compra, por
+  unidade padrão), última compra, total e lista; e nos lançamentos: agrupar por categoria/loja ("em que/onde gastei mais"), média mensal,
+  contagem, última vez. Palavra que ele não entende vira busca nos lançamentos/itens; se não achar, ele diz que não achou (em vez de
+  responder um total que não foi perguntado). **Com IA no aparelho** (`ia.js → responderComFerramentas`, Claude Haiku 5.5, ~1 centavo
+  de real por pergunta): a IA conversa e chama 4 ferramentas locais (`consultar_lancamentos`, `consultar_itens`, `resumo_do_mes`,
+  `listar_nomes` — `ferramentasIA()` no motor) com os mesmos filtros de permissão; a planilha não vai inteira, só o resultado de cada
+  consulta; a soma é do app (RF-62); falhou → volta ao motor por regras (RF-63).
 - `leitura/`: QR (BarcodeDetector ou jsQR), OCR e compressão de foto. **OCR desde 12/12/2026 = PaddleOCR** (ppu-paddle-ocr 6.11.0
   + onnxruntime-web 1.26.0 só WASM, 1 thread + modelos PP-OCRv6 tiny), servido do próprio site em `web/vendor/ocr/` (~20 MB, baixado
   uma vez e guardado no cache `cglib-…`; funciona offline depois). `python ferramentas/vendor_ocr.py` baixa/atualiza com manifesto sha256;
@@ -169,7 +177,7 @@ conexão depois de uma remoção (use o PIN); o Google mostra o aviso "app não 
 
 `python ferramentas/servidor_teste.py` e abrir:
 
-- `http://127.0.0.1:8790/tests/unit.html` — **77 testes**: regras comuns, porteiro no emulador (configuração, atualização
+- `http://127.0.0.1:8790/tests/unit.html` — **80 testes**: regras comuns, porteiro no emulador (configuração, atualização
   automática de esquema, convites, sessões, permissões e categorias restritas, injeção de fórmula, conversão automática, conflitos,
   reenvio, edição manual da planilha, documentos, transcrição e aviso por e-mail, IA por aparelho, melhorias, holerites com
   permissão, aba Entrada de Despesas, importação, desempenho

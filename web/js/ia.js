@@ -18,29 +18,24 @@ export function casaTemIa() { return !!(estado.casa && estado.casa.comIa && esta
 
 export class ErroIA extends Error { constructor(msg, codigo) { super(msg); this.codigo = codigo; } }
 
-async function chamarClaude(conteudo, esquema, opcoes) {
+function modeloEscolhido() { return MODELOS_IA.some((m) => m.id === estado.ia.modelo) ? estado.ia.modelo : 'claude-opus-5-5'; }
+
+/** POST /v1/messages com tratamento de erro; devolve a resposta inteira (content, stop_reason, usage). */
+async function postarMensagens(corpo, timeout) {
   if (!iaDisponivel()) throw new ErroIA('Nenhuma IA vinculada neste aparelho.', 'sem_ia');
-  if (navigator.onLine === false) throw new ErroIA('A leitura por IA precisa de internet.', 'offline');
-  const modelo = MODELOS_IA.some((m) => m.id === estado.ia.modelo) ? estado.ia.modelo : 'claude-opus-5-5';
-  const corpo = {
-    model: modelo,
-    max_tokens: 16000,
-    system: opcoes.sistema,
-    messages: [{ role: 'user', content: conteudo }],
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema: esquema } }
-  };
+  if (navigator.onLine === false) throw new ErroIA('A IA precisa de internet.', 'offline');
   const cab = {
     'content-type': 'application/json',
     'x-api-key': estado.ia.chave,
     'anthropic-version': '2026-10-21',
     'anthropic-dangerous-direct-browser-access': 'true'
   };
-  if (modelo !== 'claude-haiku-5-5') { // recusa de segurança cai para outro modelo em vez de falhar
+  if (corpo.model !== 'claude-haiku-5-5') { // recusa de segurança cai para outro modelo em vez de falhar
     corpo.fallbacks = 'default';
     cab['anthropic-beta'] = 'server-side-fallback-2026-07-01';
   }
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), opcoes.timeout || 180000);
+  const t = setTimeout(() => ctrl.abort(), timeout || 180000);
   let r;
   try {
     r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: cab, body: JSON.stringify(corpo), signal: ctrl.signal,
@@ -59,9 +54,58 @@ async function chamarClaude(conteudo, esquema, opcoes) {
   }
   if (!dados || !Array.isArray(dados.content)) throw new ErroIA('Resposta inesperada da IA.', 'resposta');
   if (dados.stop_reason === 'refusal') throw new ErroIA('A IA não quis processar este conteúdo.', 'recusa');
+  return dados;
+}
+
+async function chamarClaude(conteudo, esquema, opcoes) {
+  const dados = await postarMensagens({
+    model: modeloEscolhido(),
+    max_tokens: 16000,
+    system: opcoes.sistema,
+    messages: [{ role: 'user', content: conteudo }],
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: esquema } }
+  }, opcoes.timeout);
   if (dados.stop_reason === 'max_tokens') throw new ErroIA('A resposta da IA ficou grande demais. Tente com menos fotos.', 'tamanho');
   const texto = dados.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   try { return JSON.parse(texto); } catch (e) { throw new ErroIA('A IA devolveu um formato inválido.', 'formato'); }
+}
+
+/** Assistente com IA (v1.4): a IA conversa e chama FERRAMENTAS que consultam os dados deste aparelho; quem soma é o app (RF-62).
+ * ferr = { sistema, definicoes: [tools], executar(nome, entrada) → objeto }. historico = [{de:'eu'|'app', texto}] (só desta tela).
+ * Modelo: Haiku 5.5 (rápido e barato — cerca de 1 centavo de real por pergunta). */
+export const MODELO_ASSISTENTE = 'claude-haiku-5-5';
+export async function responderComFerramentas(pergunta, historico, ferr) {
+  const mensagens = [];
+  (historico || []).slice(-8).forEach((m) => {
+    const role = m.de === 'eu' ? 'user' : 'assistant';
+    if (mensagens.length && mensagens[mensagens.length - 1].role === role) mensagens[mensagens.length - 1].content += '\n' + m.texto;
+    else if (mensagens.length || role === 'user') mensagens.push({ role, content: String(m.texto || '') });
+  });
+  if (mensagens.length && mensagens[mensagens.length - 1].role === 'user') mensagens.pop();
+  mensagens.push({ role: 'user', content: pergunta });
+  let consultas = 0;
+  for (let volta = 0; volta < 8; volta++) {
+    const dados = await postarMensagens({ model: MODELO_ASSISTENTE, max_tokens: 6000, system: ferr.sistema, tools: ferr.definicoes,
+      messages: mensagens, output_config: { effort: 'low' } }, 90000);
+    if (dados.stop_reason === 'tool_use') {
+      mensagens.push({ role: 'assistant', content: dados.content });
+      const resultados = [];
+      for (const b of dados.content) {
+        if (b.type !== 'tool_use') continue;
+        consultas += 1;
+        let saida, erro = false;
+        try { saida = JSON.stringify(ferr.executar(b.name, b.input || {})); } catch (e) { saida = 'Erro: ' + e.message; erro = true; }
+        resultados.push({ type: 'tool_result', tool_use_id: b.id, content: saida.slice(0, 60000), is_error: erro });
+      }
+      mensagens.push({ role: 'user', content: resultados });
+      continue;
+    }
+    if (dados.stop_reason === 'max_tokens') throw new ErroIA('A resposta da IA ficou grande demais.', 'tamanho');
+    const texto = dados.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    if (!texto) throw new ErroIA('A IA não respondeu.', 'resposta');
+    return { texto, consultas };
+  }
+  throw new ErroIA('A IA não terminou a resposta.', 'resposta');
 }
 
 /** Testa a chave com um pedido mínimo. */
@@ -148,24 +192,3 @@ export async function lerDocumentoComIA(blob, tipo) {
   });
 }
 
-const ESQUEMA_PERGUNTA = {
-  type: 'object', additionalProperties: false,
-  required: ['intencao', 'mes_inicio', 'mes_fim', 'categoria', 'subcategoria', 'estabelecimento', 'forma', 'texto_busca'],
-  properties: {
-    intencao: { type: 'string', enum: ['total', 'listar', 'pagou', 'maiores', 'meta', 'previsao', 'fora_do_escopo', 'nao_entendi'] },
-    mes_inicio: { type: 'string', description: 'AAAA-MM' }, mes_fim: { type: 'string', description: 'AAAA-MM' },
-    categoria: { type: 'string' }, subcategoria: { type: 'string' }, estabelecimento: { type: 'string' },
-    forma: { type: 'string', enum: ['', 'Crédito', 'Débito', 'Pix', 'Dinheiro', 'Transferência', 'Boleto', 'Desconto em Folha', 'Outro'] },
-    texto_busca: { type: 'string' }
-  }
-};
-
-/** Traduz uma pergunta livre em consulta estruturada; o cálculo é feito pelo app (RF-62). */
-export async function interpretarPerguntaComIA(pergunta, contexto) {
-  return chamarClaude([{ type: 'text', text: 'Hoje: ' + contexto.hoje + '\nCategorias/subcategorias: ' + contexto.taxonomia + '\nPergunta: ' + pergunta }], ESQUEMA_PERGUNTA, {
-    sistema: 'Você converte perguntas sobre DESPESAS domésticas em uma consulta estruturada. Não responda a pergunta, só preencha os campos. ' +
-      'Perguntas sobre salário, renda, rendimentos, saldo, patrimônio ou investimentos recebidos: intencao "fora_do_escopo". ' +
-      'Use só categorias/subcategorias da lista; deixe vazio o que não se aplica. Período padrão: o mês atual.',
-    timeout: 60000
-  });
-}

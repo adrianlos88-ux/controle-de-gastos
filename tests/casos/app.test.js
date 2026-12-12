@@ -6,7 +6,8 @@ import { interpretarQR } from '/web/js/leitura/qr.js';
 import { dividirNota } from '/web/js/telas/lancar.js';
 import { estado } from '/web/js/dados.js';
 import { agregadosAtuais, totaisMes, metas, pendentesDoMes, possivelDuplicata, mediasMensais, compararComMesAnterior, inflacaoDe, ondeComprar, documentosFaltando } from '/web/js/calc.js';
-import { interpretar, executar } from '/web/js/assistente-motor.js';
+import { interpretar, executar, ferramentasIA } from '/web/js/assistente-motor.js';
+import { responderComFerramentas } from '/web/js/ia.js';
 
 const C = window.Comum;
 const ARQUIVOS_APP = ['util.js', 'db.js', 'transporte.js', 'api.js', 'dados.js', 'calc.js', 'ui.js', 'icones.js', 'main.js', 'ia.js', 'assistente-motor.js', 'config.js',
@@ -224,6 +225,85 @@ teste('app: assistente lembra a pergunta anterior (e em outubro? quais foram? e 
   const hj = interpretar('quanto gastei hoje');
   ok(hj.dia_inicio && hj.dia_inicio === hj.dia_fim, 'hoje');
   igual(interpretar('gastei mais que o mês passado com mercado?').intencao, 'comparar');
+  igual(interpretar('gastei mais que o mês passado com mercado?').mes_inicio, estadoFicticio(), 'este mês contra o anterior');
   ok(/contra/.test(executar(interpretar('comparar mercado deste mês')).texto), 'comparação responde os dois meses');
   igual(interpretar('quanto foi de lanche este mês').subcategoria, 'Restaurante');
+});
+
+function estadoComItens() {
+  const mes = estadoFicticio();
+  estado.t.estabelecimentos = new Map();
+  const ant = C.somarMeses(mes, -1);
+  const L = (id, d, desc, cat, sub, v, est) => estado.t.lancamentos.set(id, { id, data: d, descricao: desc, grupo: 'Essencial', categoria: cat, subcategoria: sub, valor: v, estabelecimento: est || '', forma: 'Crédito', observacoes: '' });
+  L('L1', ant + '-10', 'Giassi', 'Alimentação', 'Mercado', 120, 'Giassi');
+  L('L2', ant + '-20', 'Fort Atacadista', 'Alimentação', 'Mercado', 80, 'Fort');
+  L('L3', ant + '-21', 'Posto Tal', 'Carro', 'Combustível', 250, 'Posto Tal');
+  const I = (id, d, prod, v, l, est, cat) => estado.t.itens.set(id, { id, data: d, produto: prod, descricao: prod.toUpperCase(), quantidade: 1, valorTotal: v, lancamento: l || '', estabelecimento: est, categoria: cat || 'Alimentação' });
+  I('I1', ant + '-10', 'Detergente', 3.96, 'L1', 'Giassi');
+  I('I2', ant + '-10', 'Amaciante', 21.9, 'L1', 'Giassi');
+  I('I3', ant + '-10', 'Leite', 5.49, 'L1', 'Giassi');
+  I('I4', ant + '-20', 'Leite', 4.99, 'L2', 'Fort');
+  I('I5', ant + '-20', 'Shampoo', 30, 'L2', 'Fort', 'Diversos');
+  I('I6', ant + '-21', 'Palheta Limpador', 16.99, 'L3', 'Posto Tal', 'Carro');
+  return { mes, ant };
+}
+
+teste('app: assistente entende produtos das notas ("tem produto de limpeza em Alimentação?")', () => {
+  const { ant } = estadoComItens();
+  const q = interpretar('Dentro da categoria alimentação, tem produtos de limpeza?');
+  igual([q.intencao, q.categoria, q.grupos, q.todoPeriodo], ['itens_existe', 'Alimentação', ['limpeza'], true]);
+  const r = executar(q);
+  ok(/^Sim\. 2 item/.test(r.texto), r.texto);
+  ok(/25,86/.test(r.texto), 'soma detergente + amaciante: ' + r.texto);
+  ok(r.linhas.some((l) => /Detergente/.test(l)) && !r.linhas.some((l) => /Palheta|Leite/.test(l)), 'só limpeza; palheta do carro fora');
+  ok(/Não/.test(executar(interpretar('tem produtos de limpeza em moradia?')).texto), 'nenhum em Moradia');
+  const p = executar(interpretar('qual o preço do leite?'));
+  ok(/mais barato: Fort/.test(p.texto), p.texto);
+  const u = executar(interpretar('quando comprei detergente pela última vez?'));
+  ok(u.texto.indexOf(ant.slice(5, 7) + '/' + ant.slice(0, 4)) > 0 && /Giassi/.test(u.texto), u.texto);
+  igual(interpretar('quanto gastei com café').subcategoria, 'Restaurante', 'café sem palavra de produto continua Restaurante');
+});
+
+teste('app: assistente não chuta total quando não entende; agrupa, média e contagem', () => {
+  const { ant } = estadoComItens();
+  const r = executar(interpretar('quanto gastei com xablau em alimentação?'));
+  ok(/^Não encontrei "xablau".*considerei só Alimentação/.test(r.texto), r.texto);
+  ok(/^Não encontrei "xablau"/.test(executar(interpretar('xablau?')).texto), 'sem nada entendido');
+  const g = executar(interpretar('em que gastei mais no mês passado?'));
+  igual(g.linhas[0].indexOf('Carro'), 0, 'Carro primeiro');
+  const lj = executar(interpretar('onde gastei mais com mercado no mês passado?'));
+  ok(/^Giassi/.test(lj.linhas[0]), lj.linhas[0]);
+  ok(/^2 lançamento/.test(executar(interpretar('quantas vezes fui ao mercado no mês passado?')).texto));
+  igual(interpretar('qual a média de mercado?').intencao, 'media');
+  const sh = executar(interpretar('quanto gastei com shampoo ' + ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(ant.slice(5)) - 1] + '?'));
+  ok(/30,00/.test(sh.texto), sh.texto);
+});
+
+teste('app: assistente com IA usa ferramentas e os números vêm do app (fetch simulado)', async () => {
+  estadoComItens();
+  const f = ferramentasIA();
+  const r1 = f.executar('consultar_itens', { categoria: 'Alimentacao', grupos_produto: ['limpeza'], agrupar_por: 'produto' });
+  igual([r1.quantidade, r1.total], [2, 25.86]);
+  igual(f.executar('consultar_lancamentos', { agrupar_por: 'categoria', limite: 0 }).grupos[0].chave, 'Carro');
+  let erro = '';
+  try { f.executar('consultar_lancamentos', { categoria: 'Salário' }); } catch (e) { erro = e.message; }
+  ok(/desconhecida/.test(erro));
+  const original = window.fetch, iaAntes = estado.ia;
+  const pedidos = [];
+  window.fetch = async (url, op) => {
+    const corpo = JSON.parse(op.body); pedidos.push(corpo);
+    const resp = pedidos.length === 1
+      ? { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'tu1', name: 'consultar_itens', input: { grupos_produto: ['limpeza'], categoria: 'Alimentação' } }] }
+      : { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Sim, R$ 25,86.' }] };
+    return { ok: true, status: 200, json: async () => resp };
+  };
+  estado.ia = { chave: 'teste', modelo: 'claude-opus-5-5' };
+  try {
+    const r = await responderComFerramentas('tem limpeza em alimentação?', [{ de: 'eu', texto: 'oi' }, { de: 'app', texto: 'olá' }], f);
+    igual([r.texto, r.consultas], ['Sim, R$ 25,86.', 1]);
+    igual(pedidos[0].model, 'claude-haiku-5-5');
+    igual(pedidos[0].messages.map((m) => m.role), ['user', 'assistant', 'user']);
+    const res = pedidos[1].messages[pedidos[1].messages.length - 1].content[0];
+    igual([res.type, res.tool_use_id, JSON.parse(res.content).total], ['tool_result', 'tu1', 25.86]);
+  } finally { window.fetch = original; estado.ia = iaAntes; }
 });

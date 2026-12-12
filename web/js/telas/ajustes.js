@@ -29,6 +29,9 @@ export function render(raiz) {
     h('p', null, h('strong', null, '2. Direto neste aparelho, com chave da API. '),
       'A assinatura do claude.ai (Pro/Max) vale só para os apps da Anthropic (site, app, Claude Code) e não pode ser ligada a outros aplicativos. ' +
       'A API é uma conta separada (console.anthropic.com), com créditos pré-pagos e cobrança por uso. Estimativa por nota: Opus 5.5 ≈ US$ 0,05–0,15; Sonnet 5.5 ≈ metade; Haiku 5.5 menos de 1 centavo.'),
+    h('p', null, h('strong', null, 'Assistente com IA. '),
+      'Com a chave neste aparelho, o Assistente passa a conversar com IA (Claude Haiku 5.5, rápido e barato — cerca de 1 centavo de real por pergunta): ' +
+      'ela entende perguntas livres e consulta os lançamentos e os itens das notas; quem soma os valores é o app. A planilha não é enviada inteira, só o resultado de cada consulta.'),
     h('div', { class: 'texto-suave pequeno' }, 'Neste aparelho: ' + (ia.chave ? 'IA vinculada' : 'sem IA') +
       (iaOutro ? ' · sua IA está vinculada em outro aparelho (ex.: computador)' : '')),
     h('p', { class: 'nota' }, 'A chave fica só neste aparelho e vai direto para a Anthropic; ninguém da casa vê. O custo é cobrado na conta da API de quem colou a chave.'),
