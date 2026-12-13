@@ -435,9 +435,17 @@ def cmd_melhorias(a):
     cfg = ler_config()
     s = sincronizar(cfg)
     lista = s['tabelas'].get('melhorias', {}).get('alterados', [])
+    eu = str((s.get('pessoa') or {}).get('email') or '').lower()
+    # crivo do mestre (melhoria de 12/12/2026): sugestão de outra pessoa ainda "nova" = aguardando aprovação; não executar
+    aguardando = [m for m in lista if (m.get('status') or 'nova') == 'nova' and str(m.get('criadoPor') or '').lower() != eu]
     if not a.todas:
-        lista = [m for m in lista if (m.get('status') or 'nova') in ('nova', 'em análise')]
+        lista = [m for m in lista if (m.get('status') or 'nova') in ('nova', 'em análise') and m not in aguardando]
     lista.sort(key=lambda m: str(m.get('criadoEm') or ''))
+    if aguardando and not a.json:
+        print('Aguardando aprovação do mestre no app (NÃO executar antes de aprovar): %d' % len(aguardando))
+        for m in aguardando:
+            print('   - %s — %s [id %s]' % (m.get('texto'), nome_pessoa(s, m.get('criadoPor')), m['id']))
+        print()
     if a.json:
         print(json.dumps(lista, ensure_ascii=False, indent=1))
         return

@@ -4,19 +4,24 @@ import { nomePessoa, salvar, pode } from '../dados.js';
 import { abrirLancar, editarLancamento } from './lancar.js';
 import { avisar } from '../ui.js';
 
+const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+/** Linha de despesa: a DATA vem primeiro (melhorias de 10 e 13/12/2026), sem aumentar a altura da linha. */
 export function linhaLancamento(l) {
   const autor = nomePessoa(l.lancadoPor);
+  const d = String(l.data || '');
+  const outroAno = d.slice(0, 4) !== String(new Date().getFullYear());
   return h('button', { class: 'linha-lanc', type: 'button', onclick: () => editarLancamento(l) },
-    h('span', { class: 'mini-avatar', title: 'Lançado por ' + autor }, iniciais(autor)),
+    h('span', { class: 'linha-lanc-data', title: dataBR(d) },
+      h('span', { class: 'linha-lanc-dia' }, d.slice(8, 10) || '—'),
+      h('span', { class: 'linha-lanc-mes' }, (MESES_CURTOS[Number(d.slice(5, 7)) - 1] || '') + (outroAno ? '/' + d.slice(2, 4) : ''))),
     h('span', { class: 'linha-lanc-textos' },
       h('span', { class: 'linha-lanc-desc' }, l.descricao || '(sem descrição)', l.conferir ? h('span', { class: 'etiqueta alerta' }, 'conferir') : null,
         l._local ? h('span', { class: 'etiqueta' }, l._local === 'excluido' ? 'excluindo…' : 'a enviar') : null),
       h('span', { class: 'linha-lanc-meta' },
         h('span', { class: 'bolinha', style: { background: corCategoria(l.categoria) } }),
-        l.categoria + ' › ' + l.subcategoria + (l.origem ? ' · ' + l.origem : ''))),
+        l.categoria + ' › ' + l.subcategoria + (l.origem ? ' · ' + l.origem : '') + ' · ' + iniciais(autor))),
     h('span', { class: 'linha-lanc-direita' },
-      h('span', { class: 'linha-lanc-valor' + (l.valor < 0 ? ' credito' : '') }, v(l.valor)),
-      h('span', { class: 'linha-lanc-data' }, dataBR(l.data).slice(0, 5) + (String(l.data).slice(0, 4) !== String(new Date().getFullYear()) ? '/' + String(l.data).slice(2, 4) : ''))));
+      h('span', { class: 'linha-lanc-valor' + (l.valor < 0 ? ' credito' : '') }, v(l.valor))));
 }
 
 export function linhaPendente(p, mes) {

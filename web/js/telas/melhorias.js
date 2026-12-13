@@ -8,6 +8,10 @@ const TELAS = ['', 'Início', 'Lançar', 'Lançamentos', 'Mensal', 'Categorias',
   'Assistente', 'Pessoas e acessos', 'Configurações', 'Planilha', 'Outro'];
 const STATUS = ['nova', 'em análise', 'feita', 'descartada'];
 const ROTULO_STATUS = { nova: 'Nova', 'em análise': 'Em análise', feita: 'Feita', descartada: 'Descartada' };
+// Crivo do mestre (melhoria de 12/12/2026): sugestão de outra pessoa fica "Aguardando o mestre" até ele aprovar
+// (aprovar = "em análise", que é o que o computador executa) ou recusar ("descartada").
+function deOutraPessoa(x) { return String(x.criadoPor || '').toLowerCase() !== String((estado.pessoa && estado.pessoa.email) || '').toLowerCase(); }
+function aguardandoMestre(x) { return (x.status || 'nova') === 'nova' && (souMestre() ? deOutraPessoa(x) : true); }
 
 export function render(raiz) {
   const mestre = souMestre();
@@ -15,7 +19,7 @@ export function render(raiz) {
   let tela = '';
   adicionar(raiz, cartao('Sugerir uma melhoria',
     h('p', { class: 'texto-suave' }, 'Escreva o que gostaria de mudar ou acrescentar no app. Fica salvo na planilha' +
-      (mestre ? ' e você extrai tudo pelo computador quando for pedir a atualização.' : ' e o mestre da conta recebe para avaliar.')),
+      (mestre ? ' e você extrai tudo pelo computador quando for pedir a atualização.' : ' e o mestre da conta avalia; só depois de aprovada ela entra na atualização.')),
     campo('O que melhorar', area),
     campo('Onde no app (opcional)', seletor(TELAS.map((t) => ({ valor: t, rotulo: t || '—' })), '', (x) => { tela = x; })),
     botaoAcao('Salvar melhoria', async () => {
@@ -29,7 +33,17 @@ export function render(raiz) {
   const lista = visiveis('melhorias').sort((a, b) => ordem(a) - ordem(b) || String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')));
   if (!lista.length) { adicionar(raiz, vazio('Nenhuma melhoria anotada ainda.')); return; }
 
-  const abertas = lista.filter((x) => !x.status || x.status === 'nova' || x.status === 'em análise');
+  const abertas = lista.filter((x) => (!x.status || x.status === 'nova' || x.status === 'em análise') && !(mestre && aguardandoMestre(x)));
+  const paraAprovar = mestre ? lista.filter(aguardandoMestre) : [];
+  if (paraAprovar.length) {
+    adicionar(raiz, cartao('Aguardando sua aprovação (' + paraAprovar.length + ')', paraAprovar.map((x) => h('div', { class: 'item-melhoria' },
+      h('strong', null, x.texto),
+      h('div', { class: 'texto-suave pequeno' }, [x.tela, nomePessoa(x.criadoPor), x.criadoEm ? dataBR(String(x.criadoEm).slice(0, 10)) : null].filter(Boolean).join(' · ')),
+      h('div', { class: 'linha-botoes' },
+        botaoAcao('Aprovar', async () => { await salvar('melhorias', { texto: x.texto, tela: x.tela || '', status: 'em análise', resposta: x.resposta || 'Aprovada pelo mestre.' }, x.id); avisar('Aprovada: entra na próxima atualização.'); }),
+        botaoAcao('Recusar', async () => { await salvar('melhorias', { texto: x.texto, tela: x.tela || '', status: 'descartada', resposta: x.resposta || 'Não aprovada pelo mestre.' }, x.id); avisar('Recusada.'); }, 'btn-fantasma'))))),
+      h('p', { class: 'nota' }, 'Sugestões de outras pessoas só entram na atualização depois de aprovadas.'));
+  }
   if (mestre) {
     adicionar(raiz, h('div', { class: 'linha-botoes' },
       botaoAcao('Copiar as abertas (' + abertas.length + ')', async () => {
@@ -52,7 +66,8 @@ function itemMelhoria(x, mestre) {
   const editavel = mestre || (meu && st === 'nova');
   const cab = h('div', { class: 'texto-suave pequeno' },
     [x.tela, mestre ? nomePessoa(x.criadoPor) : null, x.criadoEm ? dataBR(String(x.criadoEm).slice(0, 10)) : null].filter(Boolean).join(' · '));
-  const corpo = [h('div', { class: 'linha-valor' }, h('strong', null, x.texto), h('span', { class: 'etiqueta status-' + st.replace(/\s/g, '-') }, ROTULO_STATUS[st] || st)), cab];
+  const rotulo = st === 'nova' && aguardandoMestre(x) ? 'Aguardando o mestre' : (ROTULO_STATUS[st] || st);
+  const corpo = [h('div', { class: 'linha-valor' }, h('strong', null, x.texto), h('span', { class: 'etiqueta status-' + st.replace(/\s/g, '-') }, rotulo)), cab];
   if (x.resposta && !mestre) corpo.push(h('p', { class: 'nota' }, 'Resposta: ' + x.resposta));
   if (mestre) {
     const resp = h('textarea', { class: 'entrada', rows: '2', maxlength: '2000', placeholder: 'Resposta para quem sugeriu (opcional)' }, x.resposta || '');

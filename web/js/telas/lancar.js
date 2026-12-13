@@ -28,6 +28,7 @@ export function abrirLancar(pre) {
     adicionar(corpo, 
       opcao('camera', 'Fotografar a nota', 'pega o QR code sozinho; uma ou mais fotos (nota longa)', () => fluxoFotos(null, true)),
       opcao('documento', 'Escolher foto da galeria', 'foto já tirada ou print do cupom', () => fluxoFotos(null, false)),
+      opcao('documento', 'Escolher nos Arquivos', 'imagem ou PDF salvo no celular, iCloud ou Drive', fluxoArquivos),
       opcao('teclado', 'Digitar a chave de 44 dígitos', 'quando o QR está apagado', fluxoChave),
       opcao('lapis', 'Lançar à mão', 'Pix, dinheiro, gasto sem nota', () => abrirFormulario({})),
       destinoTexto() ? opcao('balao', 'Escrever o gasto', 'do seu jeito; ' + destinoTexto() + ' interpreta e lança', fluxoTexto) : null);
@@ -70,11 +71,31 @@ function notaJaLancada(chave) {
 
 /** Foto e QR num passo só (melhoria de 10/12/2026): a foto é a nota; o QR, se aparecer em alguma foto, dá a chave
  * (evita lançar duas vezes), o CNPJ e o link da nota oficial. Se não achar QR, segue só com a foto, sem perguntar. */
-async function fluxoFotos(iniciais, camera) {
+/** Arquivo salvo (melhoria de 12/12/2026): imagem segue o fluxo da foto; PDF da nota fica para o computador transcrever. */
+async function fluxoArquivos() {
+  const arqs = await escolherArquivos({ accept: 'image/*,application/pdf,.pdf,.heic,.heif', multiple: true });
+  if (!arqs.length) return;
+  const pdfs = arqs.filter((a) => a.type === 'application/pdf' || /\.pdf$/i.test(a.name || ''));
+  const imagens = arqs.filter((a) => pdfs.indexOf(a) < 0);
+  if (pdfs.length) {
+    const temComputador = !!(estado.pessoa && estado.pessoa.ia) || (estado.casa && estado.casa.comIa || []).some((n) => n !== (estado.pessoa && estado.pessoa.nome));
+    if (!temComputador || !pode('doc_nota_enviar')) avisar('PDF de nota só pode ser lido por quem tem IA. Abra o PDF, tire um print e escolha a imagem.', 'erro');
+    else {
+      for (const f of pdfs) {
+        if (f.size > 8 * 1024 * 1024) { avisar('PDF grande demais (máx. 8 MB): ' + (f.name || ''), 'erro'); continue; }
+        await guardarArquivo(new Blob([await f.arrayBuffer()], { type: 'application/pdf' }), { tipo: 'nota', nome: 'nota_' + hoje() + '.pdf', status: 'aguardando transcrição', observacoes: 'PDF escolhido nos Arquivos' });
+      }
+      avisar(pdfs.length + ' PDF(s) guardado(s): o computador transcreve e o lançamento aparece no seu nome.');
+    }
+  }
+  if (imagens.length) fluxoFotos(null, false, imagens);
+}
+
+async function fluxoFotos(iniciais, camera, escolhidos) {
   const fotos = iniciais ? iniciais.slice() : [];
   const originais = [];
   if (!fotos.length) {
-    const arqs = await escolherArquivos({ camera: camera !== false, multiple: true });
+    const arqs = escolhidos || await escolherArquivos({ camera: camera !== false, multiple: true });
     if (!arqs.length) return;
     const p = folhaProgresso('Preparando as fotos e procurando o QR code…');
     try {
