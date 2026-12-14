@@ -108,13 +108,31 @@ export function metas(mes) {
 export function pendentesDoMes(ag) {
   const hj = hoje();
   const mes = hj.slice(0, 7);
-  const realizado = {};
-  const dados = (ag.meses && ag.meses[mes]) || {};
-  Object.keys(dados).forEach((k) => { realizado[k] = dados[k][0] + dados[k][1]; });
   const ignorados = {};
   visiveis('ajustes').forEach((a) => { if (a.mes === mes) ignorados[a.chave] = true; });
   const { categorias } = categoriasApp();
-  return C.calcularPendentes(estado.padroes, realizado, ignorados, hj).filter((p) => categorias.indexOf(p.categoria) >= 0);
+  return C.calcularPendentes(estado.padroes, realizadoDoMes(ag, mes), ignorados, hj).filter((p) => categorias.indexOf(p.categoria) >= 0);
+}
+
+function realizadoDoMes(ag, mes) {
+  const realizado = {};
+  const dados = (ag.meses && ag.meses[mes]) || {};
+  Object.keys(dados).forEach((k) => { realizado[k] = dados[k][0] + dados[k][1]; });
+  return realizado;
+}
+
+/** Previsões que a pessoa tirou do mês corrente ("não vem este mês"), com o id do ajuste para poder desfazer. */
+export function previsoesTiradas(ag) {
+  const hj = hoje();
+  const mes = hj.slice(0, 7);
+  const ajustes = visiveis('ajustes').filter((a) => a.mes === mes && (a.acao || 'ignorar') === 'ignorar');
+  if (!ajustes.length) return [];
+  const todos = C.calcularPendentes(estado.padroes, realizadoDoMes(ag, mes), {}, hj);
+  return ajustes.map((a) => {
+    const p = todos.find((x) => x.chave === a.chave);
+    const partes = String(a.chave || '').split('|');
+    return Object.assign({ categoria: partes[0] || '', subcategoria: partes[1] || a.chave, valor: 0, base: 'já entrou ou mudou' }, p || {}, { ajusteId: a.id, chave: a.chave, tirada: true });
+  });
 }
 
 /** Resumo do mês corrente para o Início. */
@@ -218,36 +236,79 @@ export function compararComMesAnterior(medias, item, data) {
     variacao: (pc.u / m.media - 1) * 100 };
 }
 
-/** Produtos que costumam acabar (recorrência) e ainda não estão na lista (RF-32). */
-export function sugestoesCompras() {
-  const hj = hoje();
+/* "Costuma acabar" só para compra ROTINEIRA (melhoria de 14/12/2026): roupa, item específico de mercado comprado
+ * de vez em quando e remédio que não é de uso contínuo ficavam aparecendo e a lista não ajudava. Critérios:
+ *  - categoria de compra do dia a dia: Alimentação (menos Restaurante), Moradia › Limpeza e manutenção,
+ *    Saúde › Higiene pessoal; Farmácia só remédio de uso contínuo (nome específico, 4+ compras, intervalos regulares);
+ *  - pelo menos 3 compras espalhadas por 45+ dias (3 compras na mesma semana não é rotina) e intervalo típico de até 60 dias (arroz, desodorante);
+ *  - ainda comprado: some se passou muito do ponto (mais de 3 intervalos e de 75 dias sem comprar);
+ *  - o que a pessoa dispensou ("não sugerir") não volta. */
+const SUBS_ROTINA = { 'Moradia': ['Limpeza e manutenção'], 'Saúde': ['Higiene pessoal', 'Farmácia'] };
+const REMEDIO_GENERICO = /^(MEDICAMENTOS?|REMEDIOS?|FARMACIA|DIVERSOS)$/;
+
+function categoriaDoItem(it, lancs, regras) {
+  const l = it.lancamento && lancs ? lancs.get(it.lancamento) : null;
+  let cat = it.categoria || (l && l.categoria) || '';
+  let sub = (l && l.categoria === cat && l.subcategoria) || '';
+  const r = C.classificarGrupo(String(it.descricao || '') + ' ' + String(it.produto || ''), regras || []);
+  if (r.regra && r.regra.categoria === cat && r.regra.subcategoria) sub = r.regra.subcategoria;
+  return { cat, sub };
+}
+
+function rotineiro(cat, sub) {
+  if (cat === 'Alimentação') return sub !== 'Restaurante';
+  return !!(SUBS_ROTINA[cat] && SUBS_ROTINA[cat].indexOf(sub) >= 0);
+}
+
+/** Núcleo puro (testável): itens, data de hoje, lançamentos (Map), regras, nomes dispensados e já na lista. */
+export function sugestoesComprasDe(itens, hj, opcoes) {
+  opcoes = opcoes || {};
+  const ignorar = new Set((opcoes.ignorar || []).map((x) => C.normalizar(x)));
+  const naLista = opcoes.naLista || new Set();
   const porProduto = {};
-  visiveis('itens').forEach((it) => {
-    if (!it.produto || !C.dataValida(it.data)) return;
+  itens.forEach((it) => {
+    if (!it.produto || !C.dataValida(it.data) || it.data > hj) return;
     const k = C.normalizar(it.produto);
-    (porProduto[k] = porProduto[k] || { produto: it.produto, datas: [], marcas: {}, precos: [] });
-    const pp = porProduto[k];
+    const pp = porProduto[k] || (porProduto[k] = { produto: it.produto, datas: [], marcas: {}, precos: [], ultimaCat: null, ultimaData: '' });
     if (pp.datas.indexOf(it.data) < 0) pp.datas.push(it.data);
+    if (it.data >= pp.ultimaData) { pp.ultimaData = it.data; pp.ultimaCat = categoriaDoItem(it, opcoes.lancamentos, opcoes.regras); }
     if (it.marca && C.diffDias(it.data, hj) <= 183) pp.marcas[it.marca] = (pp.marcas[it.marca] || 0) + 1;
     pp.precos.push({ data: it.data, valor: Number(it.valorTotal) / (Number(it.quantidade) || 1) });
   });
-  const naLista = new Set(visiveis('compras').map((c) => C.normalizar(c.item)));
   const out = [];
   Object.keys(porProduto).forEach((k) => {
     const pp = porProduto[k];
-    if (pp.datas.length < 3 || naLista.has(k)) return;
+    if (pp.datas.length < 3 || naLista.has(k) || ignorar.has(k)) return;
+    const { cat, sub } = pp.ultimaCat || {};
+    if (!rotineiro(cat, sub)) return;
     pp.datas.sort();
     const intervalos = [];
     for (let i = 1; i < pp.datas.length; i++) intervalos.push(C.diffDias(pp.datas[i - 1], pp.datas[i]));
     const intervalo = C.mediana(intervalos);
+    const espalhado = C.diffDias(pp.datas[0], pp.datas[pp.datas.length - 1]);
     const desde = C.diffDias(pp.datas[pp.datas.length - 1], hj);
-    if (intervalo >= 2 && desde >= intervalo * 0.9) {
-      const marca = Object.keys(pp.marcas).sort((a, b) => pp.marcas[b] - pp.marcas[a])[0] || '';
-      const ult = pp.precos.sort((a, b) => b.data.localeCompare(a.data)).slice(0, 3).map((x) => x.valor);
-      out.push({ produto: pp.produto, marca, intervalo: Math.round(intervalo), desde, preco: C.arred(C.mediana(ult)) });
+    if (intervalo < 2 || intervalo > 60 || espalhado < 45) return;
+    if (desde > Math.max(3 * intervalo, 75)) return; // parou de comprar (ou compra sem nota): não é mais rotina
+    if (sub === 'Farmácia') { // só uso contínuo
+      const recentes = pp.datas.filter((d) => C.diffDias(d, hj) <= 183).length;
+      const media = intervalos.reduce((a, b) => a + b, 0) / intervalos.length;
+      const dp = Math.sqrt(intervalos.reduce((a, b) => a + (b - media) * (b - media), 0) / intervalos.length);
+      if (REMEDIO_GENERICO.test(k) || recentes < 4 || dp > media * 0.5) return;
     }
+    if (desde < intervalo * 0.9) return;
+    const marca = Object.keys(pp.marcas).sort((a, b) => pp.marcas[b] - pp.marcas[a])[0] || '';
+    const ult = pp.precos.sort((a, b) => b.data.localeCompare(a.data)).slice(0, 3).map((x) => x.valor).filter((x) => isFinite(x) && x > 0);
+    out.push({ produto: pp.produto, chave: k, marca, intervalo: Math.round(intervalo), desde, compras: pp.datas.length, preco: ult.length ? C.arred(C.mediana(ult)) : 0 });
   });
   return out.sort((a, b) => (b.desde / b.intervalo) - (a.desde / a.intervalo)).slice(0, 12);
+}
+
+/** Produtos de compra rotineira que costumam acabar e ainda não estão na lista (RF-32). */
+export function sugestoesCompras() {
+  return sugestoesComprasDe(visiveis('itens'), hoje(), {
+    lancamentos: estado.t.lancamentos, regras: visiveis('regras'), ignorar: estado.comprasIgnorar || [],
+    naLista: new Set(visiveis('compras').map((c) => C.normalizar(c.item)))
+  });
 }
 
 /** Preço previsto de um item da lista: mediana das últimas 3 compras. */

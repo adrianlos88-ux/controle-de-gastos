@@ -119,6 +119,14 @@ Reenviar a mesma operação nunca duplica (o ID do registro é gerado no aparelh
   (`output_config.format`), `fallbacks: "default"` para recusas de segurança. O SDK não é carregado porque, sem etapa de build,
   só existiria como pacote gerado na hora pela CDN, que não aceita verificação de integridade.
 - `sw.js`: guarda o app para abrir offline; nunca guarda conversa com o porteiro ou com a IA.
+  **v1.7 (14/12/2026)**: "costuma acabar" só para compra de rotina (`sugestoesComprasDe` em calc.js: Alimentação sem Restaurante,
+  Limpeza e manutenção, Higiene pessoal, Farmácia só uso contínuo; 3+ compras espalhadas por 45+ dias, intervalo ≤ 60 dias,
+  some se parou de comprar; ✕ "não sugerir" na preferência `comprasIgnorar` do aparelho). Previsão tocável: barra com
+  `aoTocar` e `botaoPrevisao` (partes.js) abrem a folha "Ainda deve entrar" com "Não vem este mês" e "Voltar para a previsão"
+  (`previsoesTiradas`); Metas passou a mostrar a previsão. Bloqueio por Face ID/digital (WebAuthn, autenticador da
+  plataforma com UV; meta `biometria` guarda só o id da credencial) além do PIN, e retrava após 5 min em segundo plano.
+  Foto da nota com "Comentário" → fim das observações do documento (`Comentário: …`); `pc.py pendentes` exporta `comentario`;
+  partes de nota longa só se agrupam pelo prefixo `nota N…`.
 
 **Fluxo de leitura de nota**: QR (chave, CNPJ, link oficial) → IA da própria pessoa → *ou* foto enviada para quem tem IA
 transcrever (inclusive o próprio computador da pessoa) → *ou* OCR no aparelho → digitação. Itens: grupo automático, último preço,
@@ -186,7 +194,7 @@ conexão depois de uma remoção (use o PIN); o Google mostra o aviso "app não 
 
 `python ferramentas/servidor_teste.py` e abrir:
 
-- `http://127.0.0.1:8790/tests/unit.html` — **84 testes**: regras comuns, porteiro no emulador (configuração, atualização
+- `http://127.0.0.1:8790/tests/unit.html` — **86 testes**: regras comuns, porteiro no emulador (configuração, atualização
   automática de esquema, convites, sessões, permissões e categorias restritas, injeção de fórmula, conversão automática, conflitos,
   reenvio, edição manual da planilha, documentos, transcrição e aviso por e-mail, IA por aparelho, melhorias, holerites com
   permissão, aba Entrada de Despesas, importação, desempenho

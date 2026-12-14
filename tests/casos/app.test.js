@@ -3,10 +3,10 @@ import { h, adicionar } from '/web/js/util.js';
 import { decodificarCodigo } from '/web/js/api.js';
 import { interpretarCupom } from '/web/js/leitura/ocr.js';
 import { interpretarQR } from '/web/js/leitura/qr.js';
-import { dividirNota } from '/web/js/telas/lancar.js';
+import { dividirNota, comentarioDe, limparComentario } from '/web/js/telas/lancar.js';
 import { parecidos } from '/web/js/telas/compras.js';
 import { estado } from '/web/js/dados.js';
-import { agregadosAtuais, totaisMes, metas, pendentesDoMes, possivelDuplicata, mediasMensais, compararComMesAnterior, inflacaoDe, ondeComprar, documentosFaltando } from '/web/js/calc.js';
+import { agregadosAtuais, totaisMes, metas, pendentesDoMes, previsoesTiradas, sugestoesComprasDe, possivelDuplicata, mediasMensais, compararComMesAnterior, inflacaoDe, ondeComprar, documentosFaltando } from '/web/js/calc.js';
 import { interpretar, executar, ferramentasIA } from '/web/js/assistente-motor.js';
 import { responderComFerramentas, escolherModeloGemini, lerNotaComIA, custoUSD, registrarUso, resumoUso, iaPara, saldoEstimado } from '/web/js/ia.js';
 
@@ -193,6 +193,8 @@ teste('app: "não vem este mês" tira a previsão só do mês atual', () => {
   igual(pendentesDoMes(agregadosAtuais()).length, 1, 'ajuste de outro mês não vale');
   estado.t.ajustes.set('A2', { id: 'A2', mes, chave: 'fixa:Moradia|Condomínio', acao: 'ignorar' });
   igual(pendentesDoMes(agregadosAtuais()).length, 0);
+  const t = previsoesTiradas(agregadosAtuais());
+  igual(t.map((x) => [x.subcategoria, x.valor, x.ajusteId, x.tirada]), [['Condomínio', 530, 'A2', true]], 'tirada aparece para poder desfazer');
 });
 
 teste('app: assistente entende período, categoria, forma e recusa renda', () => {
@@ -395,4 +397,35 @@ teste('app: contador de gasto da IA e escolha de onde usar (assistente sim, nota
     estado.ia = null;
     igual(iaPara('assistente'), false, 'sem chave nenhuma, nada');
   } finally { estado.ia = antes.ia; estado.iaGemini = antes.g; estado.iaUsos = antes.usos; estado.iaUso = antes.uso; estado.iaCredito = antes.cr; }
+});
+
+teste('app: "costuma acabar" só sugere compra de rotina (melhoria de 14/12/2026)', () => {
+  const hj = '2026-12-14';
+  const itens = [];
+  const lancs = new Map();
+  const add = (produto, cat, sub, datas, extra) => datas.forEach((d, i) => {
+    const lid = 'L' + produto + i;
+    lancs.set(lid, { id: lid, categoria: cat, subcategoria: sub });
+    itens.push(Object.assign({ produto, categoria: cat, data: d, valorTotal: 10, quantidade: 1, lancamento: lid }, extra || {}));
+  });
+  add('Leite', 'Alimentação', 'Mercado', ['2026-10-01', '2026-10-15', '2026-11-01', '2026-11-15']);       // rotina, acabou
+  add('Bermuda', 'Diversos', 'Vestuário', ['2026-09-01', '2026-10-01', '2026-11-01']);                  // roupa
+  add('Cenoura', 'Alimentação', 'Mercado', ['2026-11-01', '2026-11-04', '2026-11-07']);                // 3 na mesma semana
+  add('Morango', 'Alimentação', 'Mercado', ['2026-06-01', '2026-07-01', '2026-08-01']);                // parou de comprar
+  add('Creme de leite', 'Alimentação', 'Mercado', ['2026-03-01', '2026-06-01', '2026-09-01']);         // de vez em quando
+  add('Medicamento', 'Saúde', 'Farmácia', ['2026-09-01', '2026-10-01', '2026-10-20', '2026-11-10']);    // remédio avulso
+  add('Losartana', 'Saúde', 'Farmácia', ['2026-08-15', '2026-09-14', '2026-10-14', '2026-11-13']);      // uso contínuo
+  add('Pizza', 'Alimentação', 'Restaurante', ['2026-09-01', '2026-10-01', '2026-11-01']);              // restaurante
+  add('Detergente', 'Moradia', 'Limpeza e manutenção', ['2026-08-20', '2026-09-20', '2026-10-20', '2026-11-10']);
+  const r = sugestoesComprasDe(itens, hj, { lancamentos: lancs }).map((x) => x.produto).sort();
+  igual(r, ['Detergente', 'Leite', 'Losartana']);
+  igual(sugestoesComprasDe(itens, hj, { lancamentos: lancs, ignorar: ['leite'] }).map((x) => x.produto).sort(), ['Detergente', 'Losartana'], '"não sugerir" vale');
+  igual(sugestoesComprasDe(itens, hj, { lancamentos: lancs, naLista: new Set(['DETERGENTE']) }).map((x) => x.produto).sort(), ['Leite', 'Losartana'], 'já na lista sai');
+});
+
+teste('app: comentário da foto da nota vai no fim das observações', () => {
+  igual(limparComentario('  reembolsável · WEG\n hoje '), 'reembolsável - WEG hoje');
+  igual(comentarioDe('nota N1 · parte 1/2 · Chave NFC-e 123 · Comentário: reembolsável WEG'), 'reembolsável WEG');
+  igual(comentarioDe('Comentário: presente'), 'presente');
+  igual(comentarioDe('nota N1 · parte 1/2'), '');
 });

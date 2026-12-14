@@ -4,7 +4,7 @@ import { estado, definirPreferencia, desconectar, sincronizar, PERIODOS, souMest
 import { CONFIG } from '../config.js';
 import { cartao, confirmar, avisar, campo, entrada, seletor, interruptor, botaoAcao } from '../ui.js';
 import { MODELOS_IA, testarChave, testarGemini, iaDisponivel, USOS_IA, USOS_PADRAO, usoLigado, resumoUso, saldoEstimado, acumuladoUSD } from '../ia.js';
-import { definirPin, removerPin, temPin } from './bloqueio.js';
+import { definirPin, removerPin, temPin, temBiometria, biometriaDisponivel, ativarBiometria, removerBiometria, nomeBiometria } from './bloqueio.js';
 
 export function render(raiz) {
   const rotPeriodo = (p) => (p === 0 ? 'tudo' : p + ' meses');
@@ -110,11 +110,26 @@ export function render(raiz) {
       }),
       gm.chave ? botaoAcao('Desvincular', async () => { await definirPreferencia('iaGemini', null); sincronizar(); avisar('Gemini desvinculado.'); }, 'btn-secundario') : null)));
 
+  // Face ID / digital (melhoria de 14/12/2026): só aparece se o aparelho oferece biometria para apps da web
+  const caixaBio = h('div', { class: 'caixa-bio' });
+  const desenharBio = () => {
+    while (caixaBio.firstChild) caixaBio.removeChild(caixaBio.firstChild);
+    if (temBiometria()) {
+      caixaBio.appendChild(botaoAcao('Desligar o bloqueio com ' + nomeBiometria(), async () => { await removerBiometria(); avisar(nomeBiometria() + ' desligado.'); desenharBio(); }, 'btn-secundario'));
+      return;
+    }
+    biometriaDisponivel().then((tem) => {
+      if (!tem || temBiometria()) { if (!tem) caixaBio.appendChild(h('p', { class: 'texto-suave pequeno' }, 'Bloqueio com ' + nomeBiometria() + ': este navegador não oferece. No iPhone, use o app instalado pelo Safari (iOS 16 ou mais novo).')); return; }
+      caixaBio.appendChild(botaoAcao('Bloquear o app com ' + nomeBiometria(), async () => { await ativarBiometria(); avisar('Bloqueio com ' + nomeBiometria() + ' ativado.'); desenharBio(); }, 'btn-secundario'));
+    });
+  };
+  desenharBio();
   raiz.appendChild(cartao('Privacidade',
     interruptor('Abrir o app com os valores ocultos (olhinho)', !!estado.ocultarAoAbrir, (x) => definirPreferencia('ocultarAoAbrir', x)),
     temPin() ? botaoAcao('Remover bloqueio por PIN', async () => { await removerPin(); avisar('Bloqueio removido.'); location.reload(); }, 'btn-secundario')
       : botaoAcao('Bloquear o app com PIN', async () => { await definirPin(); }, 'btn-secundario'),
-    h('p', { class: 'nota' }, 'O PIN impede que alguém abra o app no seu celular desbloqueado. Para perda do aparelho, o mestre pode desconectá-lo em Pessoas.')));
+    caixaBio,
+    h('p', { class: 'nota' }, 'O bloqueio (PIN ou ' + nomeBiometria() + ') impede que alguém abra o app no seu celular desbloqueado e pede de novo quando você volta depois de 5 minutos fora do app. Para perda do aparelho, o mestre pode desconectá-lo em Pessoas.')));
 
   raiz.appendChild(cartao('Conta',
     h('div', { class: 'texto-suave' }, (estado.pessoa ? estado.pessoa.email : '') + ' · ' + (souMestre() ? 'mestre' : 'convidado') + ' · ' + ((estado.casa && estado.casa.nome) || '')),

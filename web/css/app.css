@@ -321,3 +321,17 @@ details.holerite[open] summary { margin-bottom: 6px; }
 .sugestao-nome { font-size: 14px; }
 .lista-simples { margin: 6px 0; padding-left: 18px; font-size: 13.5px; }
 .lista-simples li { margin: 3px 0; }
+/* previsão tocável (melhoria de 14/12/2026) */
+.link-previsao { display: inline; background: none; border: 0; padding: 4px 0; margin: 0; font: inherit; color: var(--acento); cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
+.link-previsao.pequeno { font-size: 12px; }
+.link-previsao.texto-alerta { color: var(--perigo); }
+.previsto-linha .link-previsao { color: inherit; font-size: 13px; }
+.barra-tocavel { cursor: pointer; }
+.barra-tocavel::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
+.pendente.tirada { opacity: .75; }
+.item-sugestao-acoes { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.dispensados { margin-top: 8px; font-size: 13px; }
+.dispensados summary { cursor: pointer; color: var(--texto-suave); padding: 4px 0; }
+/* comentário na foto da nota */
+.comentario-nota { margin-top: 10px; }
+.caixa-bio { margin-top: 8px; }

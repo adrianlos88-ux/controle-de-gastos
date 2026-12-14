@@ -118,6 +118,15 @@ async function fluxoFotos(iniciais, camera, escolhidos) {
   escolherLeitura(fotos, extra);
 }
 
+/** Comentário da foto da nota (melhoria de 14/12/2026): vai no fim das observações do documento como "Comentário: …". */
+export function comentarioDe(obs) {
+  const m = /(?:^| · )Comentário: (.*)$/.exec(String(obs || ''));
+  return m ? m[1] : '';
+}
+export function limparComentario(t) {
+  return C.limitarTexto(String(t || '').replace(/·/g, '-').replace(/\s+/g, ' ').trim(), 300);
+}
+
 function escolherLeitura(fotos, extra) {
   extra = extra || {};
   abrirFolha('Fotos da nota', (corpo, fechar) => {
@@ -140,6 +149,10 @@ function escolherLeitura(fotos, extra) {
     corpo.appendChild(h('div', { class: 'linha-botoes' },
       h('button', { class: 'btn btn-secundario', type: 'button', onclick: mais(true) }, '+ Outra foto (nota longa)'),
       h('button', { class: 'btn btn-fantasma', type: 'button', onclick: mais(false) }, '+ Da galeria')));
+    const inComent = h('textarea', { class: 'entrada', rows: '2', maxlength: '300', placeholder: 'Ex.: reembolsável WEG; o sabão é da Flávia; presente…' }, extra.comentario || '');
+    inComent.addEventListener('input', () => { extra.comentario = inComent.value; });
+    corpo.appendChild(h('div', { class: 'comentario-nota' }, campo('Comentário (opcional)', inComent, 'Vai junto com a nota para quem transcrever. "Reembolsável" já marca o grupo.')));
+    const comentario = () => limparComentario(inComent.value);
     const acoes = h('div', { class: 'lista-acoes' });
     const outros = (estado.casa && estado.casa.comIa || []).filter((n) => n !== (estado.pessoa && estado.pessoa.nome));
     // "IA vinculada" é por aparelho: quem tem IA só no computador (Claude Code com a assinatura) deixa a foto lá para transcrever
@@ -150,7 +163,7 @@ function escolherLeitura(fotos, extra) {
         if (!fotos.length) throw new Error('Tire pelo menos uma foto.');
         const nota = await lerNotaComIA(fotos);
         fechar();
-        abrirFormulario({ nota, fotos, fonte: 'foto lida pela IA', chave: extra.chave, urlSefaz: extra.urlSefaz });
+        abrirFormulario({ nota, fotos, fonte: 'foto lida pela IA', chave: extra.chave, urlSefaz: extra.urlSefaz, comentario: comentario() });
       }));
     } else if (destinos.length && pode('doc_nota_enviar')) {
       acoes.appendChild(botaoAcao((minhaIaEmOutroAparelho && !outros.length ? 'Deixar para transcrever no seu computador (IA)' : 'Enviar para transcrever com IA (' + destinos.join(' / ') + ')'), async () => {
@@ -158,7 +171,9 @@ function escolherLeitura(fotos, extra) {
         const grupo = novoId('N');
         for (let i = 0; i < fotos.length; i++) {
           await guardarArquivo(fotos[i], { tipo: 'nota', nome: 'nota_' + hoje() + (fotos.length > 1 ? '_parte' + (i + 1) : '') + '.jpg',
-            status: i === 0 ? 'aguardando transcrição' : 'anexo', observacoes: (fotos.length > 1 ? 'nota ' + grupo + ' · parte ' + (i + 1) + '/' + fotos.length : '') + (extra.chave && i === 0 ? (fotos.length > 1 ? ' · ' : '') + 'Chave NFC-e ' + extra.chave.chave : '') });
+            status: i === 0 ? 'aguardando transcrição' : 'anexo',
+            observacoes: [fotos.length > 1 ? 'nota ' + grupo + ' · parte ' + (i + 1) + '/' + fotos.length : '', extra.chave && i === 0 ? 'Chave NFC-e ' + extra.chave.chave : '',
+              comentario() && i === 0 ? 'Comentário: ' + comentario() : ''].filter(Boolean).join(' · ') });
         }
         fechar();
         avisar(outros.length ? 'Foto enviada. Quem tem IA vai transcrever e o lançamento aparece no seu nome.' : 'Foto guardada. Ela será transcrita pelo computador e o lançamento aparece no seu nome.');
@@ -169,12 +184,12 @@ function escolherLeitura(fotos, extra) {
         if (!fotos.length) throw new Error('Tire pelo menos uma foto.');
         const { texto, nota } = await lerCupom(fotos, (st, pr) => { b.textContent = (pr < 0.35 ? 'Preparando o leitor… ' : 'Lendo… ') + Math.round(pr * 100) + '%'; });
         fechar();
-        abrirFormulario({ nota, fotos, fonte: 'foto lida por OCR (confira)', textoOcr: texto, chave: extra.chave, urlSefaz: extra.urlSefaz });
+        abrirFormulario({ nota, fotos, fonte: 'foto lida por OCR (confira)', textoOcr: texto, chave: extra.chave, urlSefaz: extra.urlSefaz, comentario: comentario() });
       }, casaTemIa() ? 'btn-secundario' : 'btn-primario'));
     }
-    acoes.appendChild(h('button', { class: 'btn btn-secundario', type: 'button', onclick: () => { fechar(); abrirFormulario({ fotos, fonte: 'foto (digitado à mão)', chave: extra.chave, urlSefaz: extra.urlSefaz }); } }, 'Digitar os dados'));
+    acoes.appendChild(h('button', { class: 'btn btn-secundario', type: 'button', onclick: () => { fechar(); abrirFormulario({ fotos, fonte: 'foto (digitado à mão)', chave: extra.chave, urlSefaz: extra.urlSefaz, comentario: comentario() }); } }, 'Digitar os dados'));
     corpo.appendChild(acoes);
-  }, { cheia: true });
+  }, { cheia: true, foco: false });
 }
 
 function fluxoChave() {
@@ -243,9 +258,9 @@ function montarEstadoInicial(o) {
     total: nota.total || (somaItens ? C.arred(somaItens) : '') || pre.valor || '',
     forma: formaDe(nota.formas) || pre.forma || 'Crédito',
     catSub, catSubOriginal: catSub,
-    grupo: pre.grupo || (aprendido ? aprendido.grupo : 'Essencial'),
+    grupo: pre.grupo || (/reembols/i.test(o.comentario || '') ? 'Reembolsável' : '') || (aprendido ? aprendido.grupo : 'Essencial'),
     descricao: pre.descricao || '',
-    observacoes: [o.fonte ? 'Origem: ' + o.fonte : '', o.chave ? 'Chave NFC-e ' + o.chave.chave : '', incertos.length ? 'Conferir: ' + incertos.join(', ') : '', nota.desconto ? 'Desconto na nota: ' + moeda(nota.desconto) : ''].filter(Boolean).join(' · '),
+    observacoes: [o.fonte ? 'Origem: ' + o.fonte : '', o.comentario ? 'Comentário: ' + o.comentario : '', o.chave ? 'Chave NFC-e ' + o.chave.chave : '', incertos.length ? 'Conferir: ' + incertos.join(', ') : '', nota.desconto ? 'Desconto na nota: ' + moeda(nota.desconto) : ''].filter(Boolean).join(' · '),
     conferir: nota.fonte === 'ocr' || incertos.length > 0,
     origem: o.fotos && o.fotos.length || o.nota || o.chave ? 'Recibo/Nota' : 'Manual',
     itens, lembrarEstab: !aprendido, fotos: o.fotos || [], fonteOcr: nota.fonte === 'ocr'

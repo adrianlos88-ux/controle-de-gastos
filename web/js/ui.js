@@ -85,6 +85,13 @@ export function barra(valor, opcoes) {
   b.appendChild(h('div', { class: 'barra-valor', style: { width: p(valor), background: opcoes.cor || '' } }));
   if (opcoes.anterior) b.appendChild(h('div', { class: 'marca-anterior', style: { left: p(opcoes.anterior) }, title: 'mês passado' }));
   if (opcoes.meta) b.appendChild(h('div', { class: 'marca-meta', style: { left: p(opcoes.meta) }, title: 'meta' }));
+  if (opcoes.aoTocar && opcoes.previsto && opcoes.previsto > valor) { // a parte prevista abre o que ainda deve entrar
+    b.classList.add('barra-tocavel');
+    b.setAttribute('role', 'button'); b.setAttribute('tabindex', '0'); b.setAttribute('aria-label', 'Ver o que ainda deve entrar');
+    const abrir = (e) => { e.preventDefault(); e.stopPropagation(); opcoes.aoTocar(); };
+    b.addEventListener('click', abrir);
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') abrir(e); });
+  }
   return b;
 }
 

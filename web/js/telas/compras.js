@@ -1,7 +1,7 @@
 /* Compras (RF-32, RF-33): lista com preço previsto e marca mais comprada, sugestões por recorrência,
  * onde comprar (por pacote), inflação da própria cesta e simulação 6/12 meses. */
 import { h, v, moeda, limpar, mesCurto } from '../util.js';
-import { visiveis, salvar, excluir, pode } from '../dados.js';
+import { visiveis, salvar, excluir, pode, estado, definirPreferencia } from '../dados.js';
 import { sugestoesCompras, precoPrevisto, ondeComprar, inflacao, simularLista } from '../calc.js';
 import { cartao, vazio, entrada, avisar, botaoAcao, abrirFolha } from '../ui.js';
 import { cabecalhoSecao } from './partes.js';
@@ -84,11 +84,20 @@ function lista(raiz) {
 
   if (pode('precos_ver')) {
     const sug = sugestoesCompras();
-    if (sug.length) {
-      raiz.appendChild(cartao(null, cabecalhoSecao('Costuma acabar agora', h('span', { class: 'texto-suave' }, 'pelo seu histórico')),
-        sug.map((s) => h('div', { class: 'item-sugestao' },
+    const dispensados = estado.comprasIgnorar || [];
+    const dispensar = (s) => definirPreferencia('comprasIgnorar', dispensados.concat([s.produto]));
+    if (sug.length || dispensados.length) {
+      raiz.appendChild(cartao(null, cabecalhoSecao('Costuma acabar agora', h('span', { class: 'texto-suave' }, 'compras de rotina')),
+        sug.length ? sug.map((s) => h('div', { class: 'item-sugestao' },
           h('span', null, h('strong', null, s.produto), s.marca ? ' · ' + s.marca : '', h('br'), h('span', { class: 'texto-suave pequeno' }, 'compra a cada ' + s.intervalo + ' dias · última há ' + s.desde + ' dias · ', v(s.preco))),
-          editar ? h('button', { class: 'btn btn-fantasma', type: 'button', onclick: () => salvar('compras', { item: s.produto, marca: s.marca, quantidade: '', marcado: false, observacoes: '' }) }, '+ lista') : null))));
+          h('span', { class: 'item-sugestao-acoes' },
+            editar ? h('button', { class: 'btn btn-fantasma', type: 'button', onclick: () => salvar('compras', { item: s.produto, marca: s.marca, quantidade: '', marcado: false, observacoes: '' }) }, '+ lista') : null,
+            h('button', { class: 'btn btn-icone', type: 'button', title: 'Não sugerir mais', 'aria-label': 'Não sugerir mais ' + s.produto, onclick: () => { dispensar(s); avisar(s.produto + ' não será mais sugerido.'); } }, '✕'))))
+          : h('p', { class: 'texto-suave' }, 'Nada de rotina acabando agora.'),
+        h('p', { class: 'nota' }, 'Só entra o que você compra com frequência no mercado (alimentos, limpeza, higiene) e remédio de uso contínuo. Roupas, compras de vez em quando e remédio avulso ficam de fora. Toque em ✕ para não sugerir um item.'),
+        dispensados.length ? h('details', { class: 'dispensados' }, h('summary', null, 'Não sugerir (' + dispensados.length + ')'),
+          dispensados.map((nome) => h('div', { class: 'linha-valor' }, h('span', null, nome),
+            h('button', { class: 'btn btn-fantasma', type: 'button', onclick: () => definirPreferencia('comprasIgnorar', dispensados.filter((x) => x !== nome)) }, 'voltar a sugerir')))) : null));
     }
   }
   if (iaDisponivel() && editar) {

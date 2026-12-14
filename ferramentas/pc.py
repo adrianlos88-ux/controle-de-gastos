@@ -167,6 +167,8 @@ def docs_pendentes(s):
     saida = []
     for d in principais:
         grupo = (d.get('observacoes') or '').split(' · ')[0]
+        if not grupo.startswith('nota '):  # só fotos da mesma nota longa ("nota N… · parte i/n") são partes
+            grupo = ''
         partes = [x for x in docs if x['id'] != d['id'] and grupo and (x.get('observacoes') or '').split(' · ')[0] == grupo]
         partes.sort(key=lambda x: x.get('observacoes') or '')
         saida.append({'doc': d, 'partes': partes})
@@ -235,12 +237,17 @@ def cmd_pendentes(a):
             arquivos.append(str(pasta / nome))
         info = {'doc_id': d['id'], 'enviadoPor': d.get('enviadoPor'), 'quem': nome_pessoa(s, d.get('enviadoPor')),
                 'enviadoEm': d.get('enviadoEm'), 'observacoes': d.get('observacoes') or '', 'arquivos': arquivos}
+        m_c = re.search(r'(?:^| · )Comentário: (.*)$', info['observacoes'])
+        if m_c:  # comentário escrito junto com a foto no app (reembolsável, presente, de quem é…): seguir na transcrição
+            info['comentario'] = m_c.group(1)
         textos = [Path(x).read_text(encoding='utf-8', errors='replace') for x in arquivos if x.endswith('.txt')]
         if textos:  # gasto escrito no app ("Escrever o gasto"): interpretar o texto, não há foto
             info['texto'] = '\n'.join(textos)
         manifesto['notas'].append(info)
         print('• %s — nota de %s, enviada em %s, %d foto(s): %s' % (d['id'], info['quem'], str(d.get('enviadoEm'))[:16],
                                                                     len(arquivos), ', '.join(Path(x).name for x in arquivos)))
+        if info.get('comentario'):
+            print('    comentário: %s' % info['comentario'])
     (pasta / 'pendentes.json').write_text(json.dumps(manifesto, ensure_ascii=False, indent=1), encoding='utf-8')
     print('Manifesto (taxonomia, lojas e regras aprendidas):', pasta / 'pendentes.json')
 

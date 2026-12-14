@@ -2,7 +2,7 @@
 import { h, v, mesNome, mesAtual, corCategoria, pct } from '../util.js';
 import { agregadosAtuais, totaisMes, pendentesDoMes, metas, lancamentosDoMes, categoriasApp } from '../calc.js';
 import { barra, cartao, vazio } from '../ui.js';
-import { linhaLancamento, cabecalhoSecao } from './partes.js';
+import { linhaLancamento, cabecalhoSecao, botaoPrevisao, tocarPrevisao } from './partes.js';
 
 const C = window.Comum;
 
@@ -22,8 +22,8 @@ export function render(raiz, params) {
   raiz.appendChild(h('section', { class: 'cartao destaque' },
     h('div', { class: 'kicker' }, h('span', { class: 'bolinha', style: { background: corCategoria(cat) } }), cat),
     h('div', { class: 'valor-grande' }, v(pc.valor)),
-    pendTotal > 0 ? h('div', { class: 'previsto-linha' }, 'Previsto ', v(pc.valor + pendTotal), ' · ainda deve entrar ', v(pendTotal)) : null,
-    barra(pc.valor, { previsto: pc.valor + pendTotal, anterior: pa.valor, meta: m.porCat[cat], cor: corCategoria(cat) }),
+    pendTotal > 0 ? h('div', { class: 'previsto-linha' }, botaoPrevisao(['Previsto ', v(pc.valor + pendTotal), ' · ainda deve entrar ', v(pendTotal)], cat)) : null,
+    barra(pc.valor, { previsto: pc.valor + pendTotal, anterior: pa.valor, meta: m.porCat[cat], cor: corCategoria(cat), aoTocar: tocarPrevisao(cat) }),
     h('div', { class: 'tres-colunas' },
       h('div', null, h('div', { class: 'rotulo-peq' }, 'Mês anterior'), v(pa.valor, true)),
       h('div', null, h('div', { class: 'rotulo-peq' }, 'Meta'), m.porCat[cat] ? v(m.porCat[cat], true) : '—'),
@@ -38,8 +38,8 @@ export function render(raiz, params) {
       const atrasada = p.some((x) => x.atrasada);
       return h('div', { class: 'linha-cat' },
         h('div', { class: 'linha-cat-topo' }, h('span', null, s), h('span', null, a > 0 ? h('span', { class: 'variacao ' + (val + pv > a ? 'sobe' : 'desce') }, pct(((val + pv - a) / a) * 100)) : null, ' ', v(val))),
-        barra(val, { previsto: val + pv, anterior: a, meta: m.porSub[cat + '|' + s], cor: corCategoria(cat) }),
-        pv > 0 ? h('div', { class: 'pequeno ' + (atrasada ? 'texto-alerta' : 'texto-suave') }, 'previsto ', v(pv), p[0] && p[0].dia ? ' · dia ' + p[0].dia : '', atrasada ? ' · não veio' : '') : null);
+        barra(val, { previsto: val + pv, anterior: a, meta: m.porSub[cat + '|' + s], cor: corCategoria(cat), aoTocar: tocarPrevisao(cat, s) }),
+        pv > 0 ? botaoPrevisao(['previsto ', v(pv), p[0] && p[0].dia ? ' · dia ' + p[0].dia : '', atrasada ? ' · não veio' : ''], cat, s, 'pequeno' + (atrasada ? ' texto-alerta' : '')) : null);
     }) : h('p', { class: 'texto-suave' }, 'Sem gastos nesta categoria no mês.')));
 
   const lancs = lancamentosDoMes(mes, cat);

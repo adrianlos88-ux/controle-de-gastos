@@ -3,7 +3,7 @@ import { h, v, mesNome, pct, corCategoria } from '../util.js';
 import { pode, visiveis, souMestre } from '../dados.js';
 import { resumoInicio, ultimosLancamentos, documentosFaltando } from '../calc.js';
 import { barra, cartao, vazio } from '../ui.js';
-import { linhaLancamento, linhaPendente, cabecalhoSecao } from './partes.js';
+import { linhaLancamento, linhaPendente, cabecalhoSecao, botaoPrevisao, tocarPrevisao } from './partes.js';
 import { abrirLancar } from './lancar.js';
 import { icone } from '../icones.js';
 
@@ -25,8 +25,8 @@ export function render(raiz) {
     h('div', { class: 'kicker' }, mesNome(r.mes)),
     h('div', { class: 'rotulo-peq' }, casa ? 'Gasto do mês' : 'Seus gastos no mês'),
     h('div', { class: 'valor-grande' }, v(r.total)),
-    r.pendTotal > 0 ? h('div', { class: 'previsto-linha' }, 'Previsto até fechar: ', v(r.previsto), ' · faltam ', String(r.pendentes.length), ' gastos rotineiros') : null,
-    barra(r.total, { previsto: r.previsto, anterior: r.anterior, meta: r.meta }),
+    r.pendTotal > 0 ? h('div', { class: 'previsto-linha' }, botaoPrevisao(['Previsto até fechar: ', v(r.previsto), ' · faltam ', String(r.pendentes.length), ' gastos rotineiros'])) : null,
+    barra(r.total, { previsto: r.previsto, anterior: r.anterior, meta: r.meta, aoTocar: tocarPrevisao() }),
     h('div', { class: 'tres-colunas' },
       h('div', null, h('div', { class: 'rotulo-peq' }, 'Mês passado'), v(r.anterior, true)),
       h('div', null, h('div', { class: 'rotulo-peq' }, 'Meta'), r.meta ? v(r.meta, true) : h('a', { href: '#/metas' }, 'definir')),
@@ -65,8 +65,8 @@ export function render(raiz) {
           h('div', { class: 'linha-cat-topo' },
             h('span', null, h('span', { class: 'bolinha', style: { background: corCategoria(c) } }), c),
             h('span', null, variacao !== null ? h('span', { class: 'variacao ' + (variacao > 0 ? 'sobe' : 'desce') }, pct(variacao) + (pend ? ' prev' : '')) : null, ' ', v(atual))),
-          barra(atual, { previsto: prev, anterior: ant, meta: r.metasPorCat[c], cor: corCategoria(c) }),
-          pend > 0 ? h('div', { class: 'texto-suave pequeno' }, 'ainda deve entrar ', v(pend)) : null);
+          barra(atual, { previsto: prev, anterior: ant, meta: r.metasPorCat[c], cor: corCategoria(c), aoTocar: tocarPrevisao(c) }),
+          pend > 0 ? botaoPrevisao(['ainda deve entrar ', v(pend)], c, '', 'pequeno') : null);
       }),
       h('div', { class: 'legenda' }, h('span', { class: 'leg-anterior' }, 'mês passado'), h('span', { class: 'leg-meta' }, 'meta'), h('span', { class: 'leg-previsto' }, 'previsto'))));
   }

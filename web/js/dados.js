@@ -19,7 +19,7 @@ export const estado = {
   t: {}, // tabelas: Map id → registro
   filaN: 0, arquivosN: 0, avisos: [], rascunhos: [],
   sincronizando: false, ultimaSync: null, erroSync: null, online: navigator.onLine,
-  ocultarValores: false, ia: null, iaGemini: null, iaUsos: null, iaUso: null, iaCredito: null
+  ocultarValores: false, ia: null, iaGemini: null, iaUsos: null, iaUso: null, iaCredito: null, comprasIgnorar: []
 };
 db.TABELAS.forEach((t) => { estado.t[t] = new Map(); });
 
@@ -46,6 +46,7 @@ export async function carregar() {
   estado.ultimaSync = m.ultimaSync || null; estado.hojeServidor = m.hojeServidor || '';
   estado.ocultarAoAbrir = !!m.ocultarAoAbrir;
   estado.ocultarValores = !!m.ocultarValores || estado.ocultarAoAbrir; estado.ia = m.ia || null; estado.iaGemini = m.iaGemini || null; estado.iaUsos = m.iaUsos || null; estado.iaUso = m.iaUso || null; estado.iaCredito = m.iaCredito || null;
+  estado.comprasIgnorar = Array.isArray(m.comprasIgnorar) ? m.comprasIgnorar : [];
   for (const t of db.TABELAS) {
     const mapa = new Map();
     (await db.tudo(t)).forEach((r) => mapa.set(r.id, r));

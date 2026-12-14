@@ -2,7 +2,7 @@
 import { h, v, mesNome, mesCurto, mesAtual, corCategoria, moedaCurta, pct } from '../util.js';
 import { agregadosAtuais, totaisMes, serie13, porOrigem, metas, pendentesDoMes, categoriasApp } from '../calc.js';
 import { barra, cartao, seletor, abrirFolha } from '../ui.js';
-import { cabecalhoSecao } from './partes.js';
+import { cabecalhoSecao, botaoPrevisao, tocarPrevisao } from './partes.js';
 
 const C = window.Comum;
 let mesEscolhido = null;
@@ -29,8 +29,8 @@ export function render(raiz, params) {
   raiz.appendChild(h('section', { class: 'cartao destaque' },
     h('div', { class: 'rotulo-peq' }, corrente ? 'Gasto até agora' : 'Total gasto'),
     h('div', { class: 'valor-grande' }, v(t.total)),
-    corrente && pendTotal > 0 ? h('div', { class: 'previsto-linha' }, 'previsto ', v(t.total + pendTotal), m.total ? [' · ', v(m.total - t.total - pendTotal), ' até o teto'] : null) : null,
-    barra(t.total, { previsto: corrente ? t.total + pendTotal : 0, anterior: ant.total, meta: m.total }),
+    corrente && pendTotal > 0 ? h('div', { class: 'previsto-linha' }, botaoPrevisao(['previsto ', v(t.total + pendTotal), m.total ? [' · ', v(m.total - t.total - pendTotal), ' até o teto'] : null])) : null,
+    barra(t.total, { previsto: corrente ? t.total + pendTotal : 0, anterior: ant.total, meta: m.total, aoTocar: tocarPrevisao() }),
     h('div', { class: 'tres-colunas' },
       h('div', null, h('div', { class: 'rotulo-peq' }, 'Mês anterior'), v(ant.total, true)),
       h('div', null, h('div', { class: 'rotulo-peq' }, 'Essencial'), v(t.essencial, true)),
@@ -56,7 +56,8 @@ export function render(raiz, params) {
         h('div', { class: 'linha-cat-topo' },
           h('span', null, h('span', { class: 'bolinha', style: { background: corCategoria(c) } }), c),
           h('span', null, varia !== null ? h('span', { class: 'variacao ' + (varia > 0 ? 'sobe' : 'desce') }, pct(varia) + (pc ? ' prev' : '')) : null, ' ', v(val))),
-        barra(val, { previsto: val + pc, anterior: a, meta: m.porCat[c], cor: corCategoria(c) }));
+        barra(val, { previsto: val + pc, anterior: a, meta: m.porCat[c], cor: corCategoria(c), aoTocar: tocarPrevisao(c) }),
+        pc > 0 ? botaoPrevisao(['ainda deve entrar ', v(pc)], c, '', 'pequeno') : null);
     }) : h('p', { class: 'texto-suave' }, 'Sem gastos neste mês.')));
 
   // por origem
