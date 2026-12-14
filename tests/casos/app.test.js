@@ -8,7 +8,7 @@ import { parecidos } from '/web/js/telas/compras.js';
 import { estado } from '/web/js/dados.js';
 import { agregadosAtuais, totaisMes, metas, pendentesDoMes, possivelDuplicata, mediasMensais, compararComMesAnterior, inflacaoDe, ondeComprar, documentosFaltando } from '/web/js/calc.js';
 import { interpretar, executar, ferramentasIA } from '/web/js/assistente-motor.js';
-import { responderComFerramentas, escolherModeloGemini, lerNotaComIA } from '/web/js/ia.js';
+import { responderComFerramentas, escolherModeloGemini, lerNotaComIA, custoUSD, registrarUso, resumoUso, iaPara } from '/web/js/ia.js';
 
 const C = window.Comum;
 const ARQUIVOS_APP = ['util.js', 'db.js', 'transporte.js', 'api.js', 'dados.js', 'calc.js', 'ui.js', 'icones.js', 'main.js', 'ia.js', 'assistente-motor.js', 'config.js',
@@ -368,4 +368,26 @@ teste('app: lista de compras sugere parecidos do histórico (começo primeiro, s
   igual(parecidos(lista, 'acu').map((p) => p.nome), ['Açúcar'], 'sem acento');
   igual(parecidos(lista, 'pao qu').map((p) => p.nome), ['Pão de queijo'], 'várias palavras');
   igual(parecidos(lista, 'xyz'), []);
+});
+
+teste('app: contador de gasto da IA e escolha de onde usar (assistente sim, notas não)', async () => {
+  const antes = { ia: estado.ia, g: estado.iaGemini, usos: estado.iaUsos, uso: estado.iaUso };
+  try {
+    igual(Math.round(custoUSD('claude-haiku-5-5', 50000, 50000) * 1000) / 1000, 0.03);
+    igual(Math.round(custoUSD('claude-haiku-5-5', 200000, 0) * 100) / 100, 0.1, 'acima de 100 mil tokens de entrada usa a 2ª tabela');
+    igual(custoUSD('claude-opus-5-5', 1000, 1000), 0.024);
+    igual(custoUSD('modelo-desconhecido', 1000, 1000), 0);
+    const mes = new Date().toISOString().slice(0, 7);
+    estado.iaUso = { mes: '2000-01', usos: { 'claude|assistente': { n: 3, entrada: 1, saida: 1, usd: 0.5 } } };
+    await registrarUso('claude', 'assistente', 5000, 400, 0.0007);
+    await registrarUso('claude', 'assistente', 5000, 400, 0.0007);
+    await registrarUso('gemini', 'notas', 3000, 900, 0);
+    const r = resumoUso();
+    igual([r.mes, r.n, Math.round(r.usd * 10000), r.anterior.mes, r.anterior.usd], [mes, 3, 14, '2000-01', 0.5], 'mês virou: zera e guarda o anterior');
+    estado.ia = { chave: 'sk-ant-x' }; estado.iaGemini = null;
+    estado.iaUsos = { notas: false };
+    igual([iaPara('assistente'), iaPara('notas'), iaPara('documentos')], [true, false, true]);
+    estado.ia = null;
+    igual(iaPara('assistente'), false, 'sem chave nenhuma, nada');
+  } finally { estado.ia = antes.ia; estado.iaGemini = antes.g; estado.iaUsos = antes.usos; estado.iaUso = antes.uso; }
 });

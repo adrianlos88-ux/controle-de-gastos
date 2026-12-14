@@ -4,7 +4,7 @@
 import { h, adicionar, limpar } from '../util.js';
 import { pode } from '../dados.js';
 import { interpretar, executar, ferramentasIA } from '../assistente-motor.js';
-import { iaDisponivel, responderComFerramentas } from '../ia.js';
+import { iaPara, responderComFerramentas } from '../ia.js';
 import { vazio } from '../ui.js';
 import { icone } from '../icones.js';
 
@@ -35,7 +35,7 @@ export function render(raiz) {
     desenhar();
     const historico = conversa.slice(0, -1);
     let avisoIA = '';
-    if (iaDisponivel()) {
+    if (iaPara('assistente')) {
       const pensando = { de: 'app', texto: 'Consultando…', fonte: '' };
       conversa.push(pensando);
       desenhar();

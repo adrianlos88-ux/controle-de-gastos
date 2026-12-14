@@ -319,3 +319,5 @@ details.holerite[open] summary { margin-bottom: 6px; }
 .sugestao-compra:active, .sugestao-compra:hover { background: var(--acento-claro); }
 .sugestao-compra.nova .sugestao-nome { color: var(--acento); font-weight: 600; }
 .sugestao-nome { font-size: 14px; }
+.lista-simples { margin: 6px 0; padding-left: 18px; font-size: 13.5px; }
+.lista-simples li { margin: 3px 0; }

@@ -4,7 +4,7 @@ import { h, v, moeda, dataBR, dataHoraBR, limpar, hoje, base64ParaBlob, mesCurto
 import { estado, pode, souMestre, visiveis, guardarArquivo, acao, salvar, nomePessoa, sincronizar } from '../dados.js';
 import { cartao, vazio, abrirFolha, confirmar, avisar, seletor, botaoAcao, interruptor, campo, entrada, escolherArquivos } from '../ui.js';
 import { verDocumento } from './lancar.js';
-import { iaDisponivel, lerDocumentoComIA } from '../ia.js';
+import { iaPara, lerDocumentoComIA } from '../ia.js';
 import { categoriasApp } from '../calc.js';
 import { comprimir } from '../leitura/imagem.js';
 
@@ -31,7 +31,7 @@ export function render(raiz) {
         (d.lancamentos ? ' · ' + d.lancamentos + ' lançamento(s)' : '') + (d.observacoes ? ' · ' + d.observacoes : ''))),
       h('div', { class: 'linha-botoes' },
         d.status !== 'apagado' ? botaoAcao('Abrir', () => verDocumento(d.id), 'btn-fantasma') : null,
-        d.status === 'aguardando leitura' && iaDisponivel() && (souMestre() || pode('doc_' + d.tipo + '_enviar')) ? botaoAcao('Ler com IA', async () => {
+        d.status === 'aguardando leitura' && iaPara('documentos') && (souMestre() || pode('doc_' + d.tipo + '_enviar')) ? botaoAcao('Ler com IA', async () => {
           const r = await acao('documento_obter', { id: d.id }, { timeout: 90000 });
           await lerERevisar(base64ParaBlob(r.base64, r.mime), d);
         }, 'btn-fantasma') : null,
@@ -41,7 +41,7 @@ export function render(raiz) {
         }, 'btn-fantasma') : null)))));
   });
   if (!docs.length) raiz.appendChild(vazio('Nenhum documento ainda.'));
-  if (!iaDisponivel() && podeEnviar.some((t) => t !== 'nota')) {
+  if (!iaPara('documentos') && podeEnviar.some((t) => t !== 'nota')) {
     if (tipos.some((t) => t !== 'nota')) raiz.appendChild(h('p', { class: 'nota' }, 'Extratos, faturas e holerites (pode ser print da prévia) ficam "aguardando leitura". Todo dia às 21h o computador confere com o que já está lançado e lança só o que faltar; quem tem IA no celular pode ler na hora.'));
   }
 }
@@ -87,8 +87,8 @@ async function enviar(tipo) {
     ultimo = { id, blob, nome: arq.name };
   }
   avisar(arqs.length > 1 ? arqs.length + ' arquivos na fila de envio.' : 'Documento na fila de envio.' +
-    (status === 'aguardando leitura' && !iaDisponivel() ? ' O computador confere e lança o que faltar na rotina das 21h.' : ''));
-  if (arqs.length === 1 && status === 'aguardando leitura' && iaDisponivel() && (await confirmar('Ler agora com a sua IA e gerar os lançamentos?', { ok: 'Ler agora', cancelar: 'Depois' }))) {
+    (status === 'aguardando leitura' && !iaPara('documentos') ? ' O computador confere e lança o que faltar na rotina das 21h.' : ''));
+  if (arqs.length === 1 && status === 'aguardando leitura' && iaPara('documentos') && (await confirmar('Ler agora com a sua IA e gerar os lançamentos?', { ok: 'Ler agora', cancelar: 'Depois' }))) {
     await lerERevisar(ultimo.blob, { id: ultimo.id, tipo, nome: ultimo.nome });
   }
 }

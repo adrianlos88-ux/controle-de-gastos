@@ -6,7 +6,7 @@
  * - Chamada HTTP direta com os mesmos cabeçalhos do SDK oficial @anthropic-ai/sdk 1.13.0 com dangerouslyAllowBrowser
  *   (conferido no código do SDK): o app não tem etapa de build, e o pacote do SDK na CDN é gerado na hora e não aceita
  *   verificação de integridade (SRI) — rodar código de terceiros não verificado junto com a chave seria o risco maior. */
-import { estado } from './dados.js';
+import { estado, definirPreferencia } from './dados.js';
 import { blobParaBase64 } from './util.js';
 
 export const MODELOS_IA = [
@@ -18,6 +18,45 @@ export const MODELOS_IA = [
 function temClaude() { return !!(estado.ia && estado.ia.chave); }
 function temGemini() { return !!(estado.iaGemini && estado.iaGemini.chave); }
 export function iaDisponivel() { return temClaude() || temGemini(); }
+/** Onde usar a IA deste aparelho (Configurações, 14/12/2026): 'assistente' | 'notas' | 'documentos'. Padrão: tudo ligado.
+ * Com 'notas' desligado, a foto da nota fica para o computador transcrever (rotina), mesmo com a chave colada aqui. */
+export const USOS_IA = [
+  { id: 'assistente', rotulo: 'Responder no Assistente' },
+  { id: 'notas', rotulo: 'Ler fotos de notas fiscais', dica: 'desligado: a foto fica para o computador transcrever na rotina' },
+  { id: 'documentos', rotulo: 'Ler extratos, faturas e holerites', dica: 'desligado: o computador confere na rotina' }
+];
+export function iaPara(uso) { return iaDisponivel() && !(estado.iaUsos && estado.iaUsos[uso] === false); }
+
+// ───────────────────────── Contador de gasto (estimativa por tokens, neste aparelho) ─────────────────────────
+// Preços por milhão de tokens (entrada, saída) — página de preços da Anthropic, conferidos em 14/12/2026.
+const PRECOS = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.10, 0.50, 0.50, 2.50] }; // Haiku: 2º par acima de 100 mil tokens de entrada
+export function custoUSD(modelo, entrada, saida) {
+  const p = PRECOS[String(modelo || '').replace(/-\d{8}$/, '')];
+  if (!p) return 0;
+  const longo = p.length > 2 && entrada > 100000;
+  return ((longo ? p[2] : p[0]) * entrada + (longo ? p[3] : p[1]) * saida) / 1e6;
+}
+function mesAtual() { return new Date().toISOString().slice(0, 7); }
+/** Soma um uso no contador do mês: provedor 'claude'|'gemini', uso 'assistente'|'notas'|'documentos', tokens e custo. */
+export async function registrarUso(provedor, uso, entrada, saida, usd) {
+  let u = estado.iaUso && estado.iaUso.mes === mesAtual() ? JSON.parse(JSON.stringify(estado.iaUso)) : null;
+  if (!u) u = { mes: mesAtual(), anterior: estado.iaUso && estado.iaUso.mes ? { mes: estado.iaUso.mes, usd: totalUSD(estado.iaUso), n: totalN(estado.iaUso) } : null, usos: {} };
+  const k = provedor + '|' + uso;
+  const x = u.usos[k] || { n: 0, entrada: 0, saida: 0, usd: 0 };
+  x.n += 1; x.entrada += entrada || 0; x.saida += saida || 0; x.usd += usd || 0;
+  u.usos[k] = x;
+  try { await definirPreferencia('iaUso', u); } catch (e) { /* contador é só informativo */ }
+}
+function totalUSD(u) { return Object.values((u && u.usos) || {}).reduce((a, x) => a + (x.usd || 0), 0); }
+function totalN(u) { return Object.values((u && u.usos) || {}).reduce((a, x) => a + (x.n || 0), 0); }
+/** Resumo para a tela: {mes, usd, porUso:[{provedor, uso, n, usd}], anterior} (zerado se o mês virou). */
+export function resumoUso() {
+  const u = estado.iaUso && estado.iaUso.mes === mesAtual() ? estado.iaUso : { mes: mesAtual(), usos: {},
+    anterior: estado.iaUso && estado.iaUso.mes ? { mes: estado.iaUso.mes, usd: totalUSD(estado.iaUso), n: totalN(estado.iaUso) } : null };
+  return { mes: u.mes, usd: totalUSD(u), n: totalN(u), anterior: u.anterior || null,
+    porUso: Object.keys(u.usos).map((k) => Object.assign({ provedor: k.split('|')[0], uso: k.split('|')[1] }, u.usos[k])) };
+}
+
 /** 'claude' | 'gemini' | '' — qual IA este aparelho usa primeiro. */
 export function provedorIA() { return temClaude() ? 'claude' : temGemini() ? 'gemini' : ''; }
 export function casaTemIa() { return !!(estado.casa && estado.casa.comIa && estado.casa.comIa.length); }
@@ -71,6 +110,8 @@ async function chamarClaudeJSON(conteudo, esquema, opcoes) {
     messages: [{ role: 'user', content: conteudo }],
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: esquema } }
   }, opcoes.timeout);
+  const us = dados.usage || {};
+  if (opcoes.uso) registrarUso('claude', opcoes.uso, us.input_tokens || 0, us.output_tokens || 0, custoUSD(dados.model || modeloEscolhido(), us.input_tokens || 0, us.output_tokens || 0));
   if (dados.stop_reason === 'max_tokens') throw new ErroIA('A resposta da IA ficou grande demais. Tente com menos fotos.', 'tamanho');
   const texto = dados.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   try { return JSON.parse(texto); } catch (e) { throw new ErroIA('A IA devolveu um formato inválido.', 'formato'); }
@@ -89,10 +130,13 @@ async function responderClaude(pergunta, historico, ferr) {
   });
   if (mensagens.length && mensagens[mensagens.length - 1].role === 'user') mensagens.pop();
   mensagens.push({ role: 'user', content: pergunta });
-  let consultas = 0;
+  let consultas = 0, ent = 0, sai = 0, usd = 0;
+  try {
   for (let volta = 0; volta < 8; volta++) {
     const dados = await postarMensagens({ model: MODELO_ASSISTENTE, max_tokens: 6000, system: ferr.sistema, tools: ferr.definicoes,
       messages: mensagens, output_config: { effort: 'low' } }, 90000);
+    const us = dados.usage || {};
+    ent += us.input_tokens || 0; sai += us.output_tokens || 0; usd += custoUSD(dados.model || MODELO_ASSISTENTE, us.input_tokens || 0, us.output_tokens || 0);
     if (dados.stop_reason === 'tool_use') {
       mensagens.push({ role: 'assistant', content: dados.content });
       const resultados = [];
@@ -112,6 +156,7 @@ async function responderClaude(pergunta, historico, ferr) {
     return { texto, consultas };
   }
   throw new ErroIA('A IA não terminou a resposta.', 'resposta');
+  } finally { if (ent) registrarUso('claude', 'assistente', ent, sai, usd); }
 }
 
 // ───────────────────────── Gemini (plano gratuito do Google AI Studio) ─────────────────────────
@@ -197,6 +242,8 @@ async function chamarGeminiJSON(conteudo, esquema, opcoes) {
     if (i === 2) corpo.contents = [{ role: 'user', parts: partesGemini(conteudo).concat([{ text: 'Responda só com JSON neste esquema: ' + JSON.stringify(esquema) }]) }];
     try {
       const d = await pedirGemini('models/' + modelo + ':generateContent', corpo, opcoes.timeout);
+      const um = d.usageMetadata || {};
+      if (opcoes.uso) registrarUso('gemini', opcoes.uso, um.promptTokenCount || 0, (um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0), 0);
       const texto = textoDaResposta(d).trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
       try { return JSON.parse(texto); } catch (e) { throw new ErroIA('A IA devolveu um formato inválido.', 'formato'); }
     } catch (e) {
@@ -219,10 +266,13 @@ async function responderGemini(pergunta, historico, ferr) {
   if (contents.length && contents[contents.length - 1].role === 'user') contents.pop();
   contents.push({ role: 'user', parts: [{ text: pergunta }] });
   const tools = [{ functionDeclarations: ferr.definicoes.map((d) => ({ name: d.name, description: d.description, parameters: esquemaGemini(d.input_schema) })) }];
-  let consultas = 0;
+  let consultas = 0, ent = 0, sai = 0;
+  try {
   for (let volta = 0; volta < 8; volta++) {
     const d = await pedirGemini('models/' + modelo + ':generateContent', { systemInstruction: { parts: [{ text: ferr.sistema }] }, contents, tools,
       generationConfig: { maxOutputTokens: 6000 } }, 90000);
+    const um = d.usageMetadata || {};
+    ent += um.promptTokenCount || 0; sai += (um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0);
     const c = d && d.candidates && d.candidates[0];
     const partes = (c && c.content && c.content.parts) || [];
     const chamadas = partes.filter((p) => p.functionCall);
@@ -244,6 +294,7 @@ async function responderGemini(pergunta, historico, ferr) {
     return { texto, consultas };
   }
   throw new ErroIA('A IA não terminou a resposta.', 'resposta');
+  } finally { if (ent) registrarUso('gemini', 'assistente', ent, sai, 0); }
 }
 
 // ───────────────────────── Escolha do provedor ─────────────────────────
@@ -313,7 +364,7 @@ export async function lerNotaComIA(fotos) {
   const conteudo = [];
   for (const f of fotos) conteudo.push({ type: 'image', source: { type: 'base64', media_type: f.type || 'image/jpeg', data: await blobParaBase64(f) } });
   conteudo.push({ type: 'text', text: 'Transcreva esta nota fiscal no formato pedido.' });
-  const r = await chamarJSON(conteudo, ESQUEMA_NOTA, { sistema: SISTEMA_NOTA });
+  const r = await chamarJSON(conteudo, ESQUEMA_NOTA, { sistema: SISTEMA_NOTA, uso: 'notas' });
   return {
     emitente: String(r.estabelecimento || '').slice(0, 120), cnpj: String(r.cnpj || '').replace(/\D/g, ''),
     data: window.Comum.dataValida(r.data) ? r.data : '', total: Number(r.total) > 0 ? Number(r.total) : null, desconto: Number(r.desconto) || 0,
@@ -354,7 +405,7 @@ export async function lerDocumentoComIA(blob, tipo) {
     sistema: 'Você transcreve documentos financeiros brasileiros (extrato bancário, fatura de cartão, holerite). Transcreva exatamente; nunca invente; ' +
       'valores sempre positivos com a natureza indicando entrada/saída. Em fatura de cartão, cada compra/parcela/encargo é "saida", créditos e estornos são "estorno", ' +
       'o pagamento da fatura anterior é "pagamento_de_fatura". Em holerite, descontos são "desconto_em_folha" (ou "imposto" para IRRF/INSS) e proventos são "provento".',
-    timeout: 300000
+    timeout: 300000, uso: 'documentos'
   });
 }
 

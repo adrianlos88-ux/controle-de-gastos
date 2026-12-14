@@ -2,11 +2,11 @@
 import { h, dataHoraBR, base64ParaBlob } from '../util.js';
 import { visiveis, nomePessoa, acao } from '../dados.js';
 import { cartao, vazio, botaoAcao } from '../ui.js';
-import { iaDisponivel, lerNotaComIA } from '../ia.js';
+import { iaPara, lerNotaComIA } from '../ia.js';
 import { abrirFormulario, verDocumento } from './lancar.js';
 
 export function render(raiz) {
-  if (!iaDisponivel()) { raiz.appendChild(vazio('Vincule sua IA em Configurações para transcrever notas.')); return; }
+  if (!iaPara('notas')) { raiz.appendChild(vazio('A leitura de notas pela IA está desligada neste aparelho (Configurações → Onde usar a IA). As fotos ficam para o computador.')); return; }
   const docs = visiveis('documentos').filter((d) => d.tipo === 'nota' && d.status === 'aguardando transcrição');
   if (!docs.length) { raiz.appendChild(vazio('Nenhuma nota aguardando transcrição.')); return; }
   raiz.appendChild(cartao(null, docs.map((d) => {

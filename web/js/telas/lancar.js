@@ -8,7 +8,7 @@ import { icone } from '../icones.js';
 import { comprimir } from '../leitura/imagem.js';
 import { lerQR, interpretarQR } from '../leitura/qr.js';
 import { lerCupom } from '../leitura/ocr.js';
-import { iaDisponivel, casaTemIa, lerNotaComIA } from '../ia.js';
+import { iaPara, casaTemIa, lerNotaComIA } from '../ia.js';
 
 const C = window.Comum;
 
@@ -145,7 +145,7 @@ function escolherLeitura(fotos, extra) {
     // "IA vinculada" é por aparelho: quem tem IA só no computador (Claude Code com a assinatura) deixa a foto lá para transcrever
     const minhaIaEmOutroAparelho = !!(estado.pessoa && estado.pessoa.ia);
     const destinos = (minhaIaEmOutroAparelho ? ['seu computador'] : []).concat(outros);
-    if (iaDisponivel()) {
+    if (iaPara('notas')) {
       acoes.appendChild(botaoAcao('Ler com a minha IA', async () => {
         if (!fotos.length) throw new Error('Tire pelo menos uma foto.');
         const nota = await lerNotaComIA(fotos);
@@ -164,7 +164,7 @@ function escolherLeitura(fotos, extra) {
         avisar(outros.length ? 'Foto enviada. Quem tem IA vai transcrever e o lançamento aparece no seu nome.' : 'Foto guardada. Ela será transcrita pelo computador e o lançamento aparece no seu nome.');
       }));
     }
-    if (!iaDisponivel()) {
+    if (!iaPara('notas')) {
       acoes.appendChild(botaoAcao(casaTemIa() ? 'Ler aqui mesmo (OCR, menos preciso)' : 'Ler a foto (OCR — confira os valores)', async (b) => {
         if (!fotos.length) throw new Error('Tire pelo menos uma foto.');
         const { texto, nota } = await lerCupom(fotos, (st, pr) => { b.textContent = (pr < 0.35 ? 'Preparando o leitor… ' : 'Lendo… ') + Math.round(pr * 100) + '%'; });
