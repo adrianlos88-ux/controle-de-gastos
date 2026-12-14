@@ -22,10 +22,13 @@ export function iaDisponivel() { return temClaude() || temGemini(); }
  * Com 'notas' desligado, a foto da nota fica para o computador transcrever (rotina), mesmo com a chave colada aqui. */
 export const USOS_IA = [
   { id: 'assistente', rotulo: 'Responder no Assistente' },
-  { id: 'notas', rotulo: 'Ler fotos de notas fiscais', dica: 'desligado: a foto fica para o computador transcrever na rotina' },
-  { id: 'documentos', rotulo: 'Ler extratos, faturas e holerites', dica: 'desligado: o computador confere na rotina' }
+  { id: 'notas', rotulo: 'Ler fotos de notas fiscais', dica: 'desligado (padrão): a foto fica para o computador transcrever na rotina' },
+  { id: 'documentos', rotulo: 'Ler extratos, faturas e holerites', dica: 'desligado (padrão): o computador confere na rotina' }
 ];
-export function iaPara(uso) { return iaDisponivel() && !(estado.iaUsos && estado.iaUsos[uso] === false); }
+// Padrão (pedido de 14/12/2026): só o Assistente usa a IA externa; notas e documentos ficam para a rotina do computador até ligar.
+export const USOS_PADRAO = { assistente: true, notas: false, documentos: false };
+export function usoLigado(uso) { const u = estado.iaUsos || {}; return typeof u[uso] === 'boolean' ? u[uso] : !!USOS_PADRAO[uso]; }
+export function iaPara(uso) { return iaDisponivel() && usoLigado(uso); }
 
 // ───────────────────────── Contador de gasto (estimativa por tokens, neste aparelho) ─────────────────────────
 // Preços por milhão de tokens (entrada, saída) — página de preços da Anthropic, conferidos em 14/12/2026.
@@ -40,7 +43,9 @@ function mesAtual() { return new Date().toISOString().slice(0, 7); }
 /** Soma um uso no contador do mês: provedor 'claude'|'gemini', uso 'assistente'|'notas'|'documentos', tokens e custo. */
 export async function registrarUso(provedor, uso, entrada, saida, usd) {
   let u = estado.iaUso && estado.iaUso.mes === mesAtual() ? JSON.parse(JSON.stringify(estado.iaUso)) : null;
-  if (!u) u = { mes: mesAtual(), anterior: estado.iaUso && estado.iaUso.mes ? { mes: estado.iaUso.mes, usd: totalUSD(estado.iaUso), n: totalN(estado.iaUso) } : null, usos: {} };
+  if (!u) u = { mes: mesAtual(), anterior: estado.iaUso && estado.iaUso.mes ? { mes: estado.iaUso.mes, usd: totalUSD(estado.iaUso), n: totalN(estado.iaUso) } : null, usos: {},
+    acumulado: (estado.iaUso && estado.iaUso.acumulado) || 0 };
+  u.acumulado = (u.acumulado || 0) + (usd || 0); // total desde sempre (para o saldo estimado dos créditos)
   const k = provedor + '|' + uso;
   const x = u.usos[k] || { n: 0, entrada: 0, saida: 0, usd: 0 };
   x.n += 1; x.entrada += entrada || 0; x.saida += saida || 0; x.usd += usd || 0;
@@ -49,6 +54,14 @@ export async function registrarUso(provedor, uso, entrada, saida, usd) {
 }
 function totalUSD(u) { return Object.values((u && u.usos) || {}).reduce((a, x) => a + (x.usd || 0), 0); }
 function totalN(u) { return Object.values((u && u.usos) || {}).reduce((a, x) => a + (x.n || 0), 0); }
+/** Saldo estimado dos créditos do Claude: valor comprado (informado pela pessoa) − gasto estimado desde que informou. */
+export function acumuladoUSD() { return (estado.iaUso && estado.iaUso.acumulado) || 0; }
+export function saldoEstimado() {
+  const c = estado.iaCredito;
+  if (!c || !(c.usd > 0)) return null;
+  const gasto = Math.max(0, acumuladoUSD() - (c.base || 0));
+  return { comprado: c.usd, gasto, saldo: c.usd - gasto, desde: c.desde };
+}
 /** Resumo para a tela: {mes, usd, porUso:[{provedor, uso, n, usd}], anterior} (zerado se o mês virou). */
 export function resumoUso() {
   const u = estado.iaUso && estado.iaUso.mes === mesAtual() ? estado.iaUso : { mes: mesAtual(), usos: {},

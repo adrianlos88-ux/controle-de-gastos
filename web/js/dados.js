@@ -19,7 +19,7 @@ export const estado = {
   t: {}, // tabelas: Map id → registro
   filaN: 0, arquivosN: 0, avisos: [], rascunhos: [],
   sincronizando: false, ultimaSync: null, erroSync: null, online: navigator.onLine,
-  ocultarValores: false, ia: null, iaGemini: null, iaUsos: null, iaUso: null
+  ocultarValores: false, ia: null, iaGemini: null, iaUsos: null, iaUso: null, iaCredito: null
 };
 db.TABELAS.forEach((t) => { estado.t[t] = new Map(); });
 
@@ -45,7 +45,7 @@ export async function carregar() {
   estado.agregados = m.agregados || { meses: {}, origens: {} }; estado.padroes = m.padroes || [];
   estado.ultimaSync = m.ultimaSync || null; estado.hojeServidor = m.hojeServidor || '';
   estado.ocultarAoAbrir = !!m.ocultarAoAbrir;
-  estado.ocultarValores = !!m.ocultarValores || estado.ocultarAoAbrir; estado.ia = m.ia || null; estado.iaGemini = m.iaGemini || null; estado.iaUsos = m.iaUsos || null; estado.iaUso = m.iaUso || null;
+  estado.ocultarValores = !!m.ocultarValores || estado.ocultarAoAbrir; estado.ia = m.ia || null; estado.iaGemini = m.iaGemini || null; estado.iaUsos = m.iaUsos || null; estado.iaUso = m.iaUso || null; estado.iaCredito = m.iaCredito || null;
   for (const t of db.TABELAS) {
     const mapa = new Map();
     (await db.tudo(t)).forEach((r) => mapa.set(r.id, r));
@@ -220,7 +220,7 @@ async function executarSync() {
       emVoo = new Set(lote.map((x) => x.n));
       const resp = await chamar(estado.url, 'sincronizar', {
         cursor: estado.cursor, assinatura: estado.assinatura, periodo: estado.periodo,
-        ops: lote.map((x) => x.op), ia: !!(((estado.ia && estado.ia.chave) || (estado.iaGemini && estado.iaGemini.chave)) && !(estado.iaUsos && estado.iaUsos.notas === false)) // "tem IA para notas" neste aparelho
+        ops: lote.map((x) => x.op), ia: !!(((estado.ia && estado.ia.chave) || (estado.iaGemini && estado.iaGemini.chave)) && estado.iaUsos && estado.iaUsos.notas === true) // "tem IA para notas" neste aparelho (padrão: não)
       }, estado.sessao);
       await aplicarResposta(resp, lote);
       emVoo = new Set();

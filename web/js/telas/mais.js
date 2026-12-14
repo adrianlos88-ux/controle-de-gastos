@@ -24,5 +24,5 @@ export function render(raiz) {
       pode('holerites_ver') ? item('#/holerites', 'documento', 'Holerites', 'renda bruta e líquida') : null,
       item('#/melhorias', 'lapis', 'Melhorias do app', souMestre() ? 'ideias da casa para a próxima versão' : 'sugerir uma ideia', souMestre() ? visiveis('melhorias').filter((m) => !m.status || m.status === 'nova').length || null : null),
       item('#/pendencias', 'sino', 'Avisos e pendências', 'conflitos, recusas, fila', estado.avisos.length + estado.rascunhos.length || null),
-      item('#/ajustes', 'engrenagem', 'Configurações', 'período offline, IA, bloqueio, sair')));
+      item('#/ajustes', 'engrenagem', 'Configurações', 'IA (onde usar e gasto), período offline, bloqueio, sair')));
 }

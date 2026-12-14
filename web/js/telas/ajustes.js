@@ -3,7 +3,7 @@ import { h, dataHoraBR } from '../util.js';
 import { estado, definirPreferencia, desconectar, sincronizar, PERIODOS, souMestre } from '../dados.js';
 import { CONFIG } from '../config.js';
 import { cartao, confirmar, avisar, campo, entrada, seletor, interruptor, botaoAcao } from '../ui.js';
-import { MODELOS_IA, testarChave, testarGemini, iaDisponivel, USOS_IA, resumoUso } from '../ia.js';
+import { MODELOS_IA, testarChave, testarGemini, iaDisponivel, USOS_IA, USOS_PADRAO, usoLigado, resumoUso, saldoEstimado, acumuladoUSD } from '../ia.js';
 import { definirPin, removerPin, temPin } from './bloqueio.js';
 
 export function render(raiz) {
@@ -17,6 +17,45 @@ export function render(raiz) {
     h('div', { class: 'texto-suave pequeno' }, 'Última sincronização: ' + (estado.ultimaSync ? dataHoraBR(estado.ultimaSync) : 'nunca') +
       ' · aguardando envio: ' + (estado.filaN + estado.arquivosN)),
     botaoAcao('Sincronizar agora', () => sincronizar(), 'btn-secundario')));
+
+  // Onde usar a IA e quanto já gastou (14/12/2026) — sempre visível, antes das chaves
+  {
+    const usos = Object.assign({}, USOS_PADRAO, estado.iaUsos || {});
+    const r = resumoUso();
+    const ROT = { assistente: 'Assistente', notas: 'Notas', documentos: 'Documentos' };
+    const usd = (x) => 'US$ ' + (x < 0.01 && x > 0 ? x.toFixed(4) : x.toFixed(2)).replace('.', ',');
+    raiz.appendChild(cartao('Onde usar a IA deste aparelho',
+      USOS_IA.map((u) => h('div', null,
+        interruptor(u.rotulo, usoLigado(u.id), async (x) => {
+          usos[u.id] = x;
+          await definirPreferencia('iaUsos', Object.assign({}, usos));
+          sincronizar();
+          avisar(u.rotulo + (x ? ': com IA neste aparelho.' : ': sem IA neste aparelho.'));
+        }),
+        u.dica ? h('div', { class: 'texto-suave pequeno' }, u.dica) : null)),
+      h('p', { class: 'nota' }, 'Padrão: só o Assistente usa a IA externa; notas e documentos ficam para o computador transcrever na rotina, sem custo de API. ' +
+        (iaDisponivel() ? 'IA vinculada neste aparelho: ' + (estado.ia && estado.ia.chave ? 'Claude' : 'Gemini') + '.' : 'Nenhuma IA vinculada ainda — cole a chave do Claude ou do Gemini nos cartões abaixo.'))));
+    const sd = saldoEstimado();
+    const inCredito = entrada({ type: 'text', inputmode: 'decimal', placeholder: 'ex.: 5,00', 'aria-label': 'Créditos comprados em dólar' });
+    raiz.appendChild(cartao('Gasto da IA neste aparelho',
+      sd ? h('div', { class: 'linha-valor' }, h('strong', null, 'Saldo estimado dos créditos'), h('strong', null, usd(Math.max(0, sd.saldo)) + ' de ' + usd(sd.comprado))) : null,
+      sd ? h('div', { class: 'texto-suave pequeno' }, 'gasto estimado desde ' + String(sd.desde || '').slice(8, 10) + '/' + String(sd.desde || '').slice(5, 7) + ': ' + usd(sd.gasto) +
+        (sd.saldo < 0.5 ? ' · está acabando — confira no Console' : '')) : null,
+      h('div', { class: 'linha-valor' }, h('strong', null, 'Este mês (' + r.mes.slice(5) + '/' + r.mes.slice(0, 4) + ')'), h('strong', null, usd(r.usd))),
+      r.porUso.length ? h('ul', { class: 'lista-simples' }, r.porUso.map((x) => h('li', null,
+        ROT[x.uso] + ' · ' + (x.provedor === 'gemini' ? 'Gemini' : 'Claude') + ': ' + x.n + (x.uso === 'assistente' ? ' pergunta' : ' leitura') + (x.n === 1 ? '' : 's') +
+        ' · ' + (x.provedor === 'gemini' ? 'grátis' : usd(x.usd)) + ' (' + Math.round((x.entrada + x.saida) / 1000) + ' mil tokens)'))) : h('p', { class: 'texto-suave' }, 'Nenhum uso ainda este mês.'),
+      r.anterior ? h('div', { class: 'texto-suave pequeno' }, 'Mês anterior (' + r.anterior.mes.slice(5) + '/' + r.anterior.mes.slice(0, 4) + '): ' + usd(r.anterior.usd) + ' em ' + r.anterior.n + ' usos.') : null,
+      campo(sd ? 'Comprei mais créditos? Informe o novo saldo total (US$)' : 'Créditos comprados no Claude (US$), para calcular o saldo', inCredito),
+      botaoAcao(sd ? 'Atualizar saldo' : 'Guardar créditos', async () => {
+        const n = window.Comum.parseValor(inCredito.value);
+        if (!(n > 0) || n > 10000) throw new Error('Informe o valor em dólar (ex.: 5,00).');
+        await definirPreferencia('iaCredito', { usd: n, base: acumuladoUSD(), desde: new Date().toISOString().slice(0, 10) });
+        avisar('Saldo guardado: ' + usd(n) + '. O app desconta o gasto estimado a partir de agora.');
+      }, 'btn-secundario'),
+      h('p', { class: 'nota' }, 'Estimativa feita pelo app com os tokens de cada chamada e a tabela de preços do Claude (só deste aparelho). ' +
+        'O valor oficial e o saldo de créditos ficam em platform.claude.com → Settings → Billing. Gemini no plano gratuito não cobra.')));
+  }
 
   const ia = estado.ia || {};
   const inChave = entrada({ type: 'password', autocomplete: 'off', placeholder: ia.chave ? '•••• chave salva (' + ia.chave.slice(-4) + ')' : 'sk-ant-…', 'aria-label': 'Chave da API' });
@@ -70,32 +109,6 @@ export function render(raiz) {
         avisar('Gemini vinculado (' + modeloG + ').');
       }),
       gm.chave ? botaoAcao('Desvincular', async () => { await definirPreferencia('iaGemini', null); sincronizar(); avisar('Gemini desvinculado.'); }, 'btn-secundario') : null)));
-
-  // Onde usar a IA e quanto já gastou (14/12/2026)
-  if (iaDisponivel()) {
-    const usos = Object.assign({}, estado.iaUsos || {});
-    const r = resumoUso();
-    const ROT = { assistente: 'Assistente', notas: 'Notas', documentos: 'Documentos' };
-    const usd = (x) => 'US$ ' + (x < 0.01 && x > 0 ? x.toFixed(4) : x.toFixed(2)).replace('.', ',');
-    raiz.appendChild(cartao('Onde usar a IA deste aparelho',
-      USOS_IA.map((u) => h('div', null,
-        interruptor(u.rotulo, usos[u.id] !== false, async (x) => {
-          usos[u.id] = x;
-          await definirPreferencia('iaUsos', Object.assign({}, usos));
-          sincronizar();
-          avisar(u.rotulo + (x ? ': com IA neste aparelho.' : ': sem IA neste aparelho.'));
-        }),
-        u.dica ? h('div', { class: 'texto-suave pequeno' }, u.dica) : null)),
-      h('p', { class: 'nota' }, 'Ex.: deixe só o Assistente ligado e a leitura de notas desligada — a foto fica guardada e o computador transcreve na rotina, sem custo de API.')));
-    raiz.appendChild(cartao('Gasto da IA neste aparelho',
-      h('div', { class: 'linha-valor' }, h('strong', null, 'Este mês (' + r.mes.slice(5) + '/' + r.mes.slice(0, 4) + ')'), h('strong', null, usd(r.usd))),
-      r.porUso.length ? h('ul', { class: 'lista-simples' }, r.porUso.map((x) => h('li', null,
-        ROT[x.uso] + ' · ' + (x.provedor === 'gemini' ? 'Gemini' : 'Claude') + ': ' + x.n + (x.uso === 'assistente' ? ' pergunta' : ' leitura') + (x.n === 1 ? '' : 's') +
-        ' · ' + (x.provedor === 'gemini' ? 'grátis' : usd(x.usd)) + ' (' + Math.round((x.entrada + x.saida) / 1000) + ' mil tokens)'))) : h('p', { class: 'texto-suave' }, 'Nenhum uso ainda este mês.'),
-      r.anterior ? h('div', { class: 'texto-suave pequeno' }, 'Mês anterior (' + r.anterior.mes.slice(5) + '/' + r.anterior.mes.slice(0, 4) + '): ' + usd(r.anterior.usd) + ' em ' + r.anterior.n + ' usos.') : null,
-      h('p', { class: 'nota' }, 'Estimativa feita pelo app com os tokens de cada chamada e a tabela de preços do Claude (só deste aparelho). ' +
-        'O valor oficial e o saldo de créditos ficam em platform.claude.com → Settings → Billing. Gemini no plano gratuito não cobra.')));
-  }
 
   raiz.appendChild(cartao('Privacidade',
     interruptor('Abrir o app com os valores ocultos (olhinho)', !!estado.ocultarAoAbrir, (x) => definirPreferencia('ocultarAoAbrir', x)),
