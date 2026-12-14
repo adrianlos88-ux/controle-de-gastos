@@ -160,7 +160,7 @@ convidadas, que guarda tudo na **pasta do Google Drive de quem criou a conta (o 
 | Código | Requisito | Status |
 | --- | --- | --- |
 | RF-60 | Tudo funciona sem IA. | ✅ (exceto leitura automática de extrato/fatura/holerite — RF-18) |
-| RF-61 | Cada pessoa pode vincular a **própria** conta de IA para melhorar leitura de notas/documentos e perguntas livres. | ◐ v1: Claude (Anthropic). Outros provedores ⏳ |
+| RF-61 | Cada pessoa pode vincular a **própria** conta de IA para melhorar leitura de notas/documentos e perguntas livres. | ✅ Claude (Anthropic, pago por uso) e, desde a v1.5.0 (13/12/2026), **Gemini gratuito** (Google AI Studio): sem Claude no aparelho — ou se o Claude falhar por chave/limite/crédito — o app usa o Gemini (modelo Flash estável mais novo, escolhido pela lista de modelos da chave). Aviso na tela: no plano gratuito o Google pode usar o conteúdo. |
 | RF-62 | Com IA, os números continuam vindo dos dados. | ✅ |
 | RF-63 | Sem IA ou com falha, o app volta ao modo sem IA. | ✅ |
 | RF-64 | A chave fica só no aparelho de quem vinculou e vai direto para a API da IA. | ✅ |

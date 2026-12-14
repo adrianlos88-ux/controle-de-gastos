@@ -52,7 +52,20 @@ export function render(raiz) {
       }, 'btn-secundario')));
   }
 
-  adicionar(raiz, cartao(mestre ? 'Todas as melhorias' : 'Minhas sugestões', lista.map((x) => itemMelhoria(x, mestre))));
+  // Feitas e descartadas saem da tela (pedido de 13/12/2026); continuam na aba "Melhorias" da planilha e no histórico fechado abaixo
+  const encerrada = (x) => x.status === 'feita' || x.status === 'descartada';
+  const ativas = lista.filter((x) => !encerrada(x) && !(mestre && aguardandoMestre(x)));
+  const historico = lista.filter(encerrada).sort((a, b) => String(b.alteradoEm || b.criadoEm || '').localeCompare(String(a.alteradoEm || a.criadoEm || '')));
+  adicionar(raiz, ativas.length ? cartao(mestre ? 'Em aberto' : 'Minhas sugestões', ativas.map((x) => itemMelhoria(x, mestre)))
+    : h('p', { class: 'texto-suave centro' }, 'Nenhuma melhoria em aberto.'));
+  if (historico.length) {
+    adicionar(raiz, h('details', { class: 'cartao historico-melhorias' },
+      h('summary', null, 'Histórico (' + historico.length + ' feitas ou descartadas)'),
+      historico.map((x) => h('div', { class: 'item-melhoria' },
+        h('div', { class: 'linha-valor' }, h('span', null, x.texto), h('span', { class: 'etiqueta status-' + x.status }, ROTULO_STATUS[x.status])),
+        h('div', { class: 'texto-suave pequeno' }, [x.tela, mestre ? nomePessoa(x.criadoPor) : null, x.criadoEm ? dataBR(String(x.criadoEm).slice(0, 10)) : null].filter(Boolean).join(' · ')),
+        x.resposta ? h('p', { class: 'nota' }, x.resposta) : null))));
+  }
   adicionar(raiz, h('p', { class: 'nota' }, mestre
     ? 'No computador: "python ferramentas/pc.py melhorias" lista as abertas para o Claude Code; marque "Feita" quando a atualização sair.'
     : 'Você pode corrigir ou apagar a sugestão enquanto ela estiver como "Nova".'));

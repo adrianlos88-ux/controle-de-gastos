@@ -3,7 +3,7 @@ import { h, dataHoraBR } from '../util.js';
 import { estado, definirPreferencia, desconectar, sincronizar, PERIODOS, souMestre } from '../dados.js';
 import { CONFIG } from '../config.js';
 import { cartao, confirmar, avisar, campo, entrada, seletor, interruptor, botaoAcao } from '../ui.js';
-import { MODELOS_IA, testarChave } from '../ia.js';
+import { MODELOS_IA, testarChave, testarGemini } from '../ia.js';
 import { definirPin, removerPin, temPin } from './bloqueio.js';
 
 export function render(raiz) {
@@ -48,6 +48,28 @@ export function render(raiz) {
         avisar('IA vinculada.');
       }),
       ia.chave ? botaoAcao('Desvincular', async () => { await definirPreferencia('ia', null); sincronizar(); avisar('IA desvinculada; o app segue funcionando sem ela.'); }, 'btn-secundario') : null)));
+
+  // Gemini gratuito (13/12/2026): usado quando não há Claude neste aparelho (ou se o Claude falhar)
+  const gm = estado.iaGemini || {};
+  const inGemini = entrada({ type: 'password', autocomplete: 'off', placeholder: gm.chave ? '•••• chave salva (' + gm.chave.slice(-4) + ')' : 'AIza…', 'aria-label': 'Chave do Gemini' });
+  raiz.appendChild(cartao('IA gratuita: Gemini (Google)',
+    h('p', { class: 'texto-suave' }, 'Sem o Claude vinculado (ou se ele falhar), o app usa o Gemini para ler notas, ler documentos e responder no Assistente. ' +
+      'A chave é gratuita, sem cartão: entre em aistudio.google.com com sua conta Google → "Get API key" → "Create API key" e cole aqui.'),
+    h('p', { class: 'nota' }, 'Atenção: no plano gratuito o Google pode usar o que você envia (fotos de notas, perguntas e os resultados das consultas) para melhorar os produtos dele, ' +
+      'e pessoas podem revisar. Há limite diário de uso; passando dele, espere o dia seguinte. A chave fica só neste aparelho.'),
+    h('div', { class: 'texto-suave pequeno' }, 'Neste aparelho: ' + (gm.chave ? 'Gemini vinculado' + (gm.modelo ? ' (' + gm.modelo + ')' : '') : 'sem Gemini') +
+      (ia.chave ? ' · o Claude tem prioridade' : '')),
+    campo('Chave do Gemini', inGemini),
+    h('div', { class: 'linha-botoes' },
+      botaoAcao('Salvar e testar', async () => {
+        const chave = inGemini.value.trim() || gm.chave;
+        if (!chave || !/^[A-Za-z0-9_\-.]{20,200}$/.test(chave)) throw new Error('Cole a chave do Gemini (começa com AIza…).');
+        const modeloG = await testarGemini(chave);
+        await definirPreferencia('iaGemini', { chave, modelo: modeloG });
+        sincronizar();
+        avisar('Gemini vinculado (' + modeloG + ').');
+      }),
+      gm.chave ? botaoAcao('Desvincular', async () => { await definirPreferencia('iaGemini', null); sincronizar(); avisar('Gemini desvinculado.'); }, 'btn-secundario') : null)));
 
   raiz.appendChild(cartao('Privacidade',
     interruptor('Abrir o app com os valores ocultos (olhinho)', !!estado.ocultarAoAbrir, (x) => definirPreferencia('ocultarAoAbrir', x)),

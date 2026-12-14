@@ -42,7 +42,7 @@ export function render(raiz) {
       try {
         const r = await responderComFerramentas(texto, historico.filter((m) => !m.recusa || m.de === 'eu'), ferramentasIA());
         conversa.splice(conversa.indexOf(pensando), 1);
-        conversa.push({ de: 'app', texto: r.texto, fonte: 'resposta da IA · números calculados pelo app (' + r.consultas + ' consulta' + (r.consultas === 1 ? '' : 's') + ')' });
+        conversa.push({ de: 'app', texto: r.texto, fonte: 'resposta da IA (' + (r.provedor === 'gemini' ? 'Gemini' : 'Claude') + ') · números calculados pelo app (' + r.consultas + ' consulta' + (r.consultas === 1 ? '' : 's') + ')' });
         ultimaConsulta = null;
         desenhar();
         return;

@@ -7,7 +7,7 @@ import { dividirNota } from '/web/js/telas/lancar.js';
 import { estado } from '/web/js/dados.js';
 import { agregadosAtuais, totaisMes, metas, pendentesDoMes, possivelDuplicata, mediasMensais, compararComMesAnterior, inflacaoDe, ondeComprar, documentosFaltando } from '/web/js/calc.js';
 import { interpretar, executar, ferramentasIA } from '/web/js/assistente-motor.js';
-import { responderComFerramentas } from '/web/js/ia.js';
+import { responderComFerramentas, escolherModeloGemini, lerNotaComIA } from '/web/js/ia.js';
 
 const C = window.Comum;
 const ARQUIVOS_APP = ['util.js', 'db.js', 'transporte.js', 'api.js', 'dados.js', 'calc.js', 'ui.js', 'icones.js', 'main.js', 'ia.js', 'assistente-motor.js', 'config.js',
@@ -306,4 +306,56 @@ teste('app: assistente com IA usa ferramentas e os números vêm do app (fetch s
     const res = pedidos[1].messages[pedidos[1].messages.length - 1].content[0];
     igual([res.type, res.tool_use_id, JSON.parse(res.content).total], ['tool_result', 'tu1', 25.86]);
   } finally { window.fetch = original; estado.ia = iaAntes; }
+});
+
+teste('app: Gemini gratuito — escolhe o Flash mais novo, usa ferramentas e entra quando o Claude falha (fetch simulado)', async () => {
+  estadoComItens();
+  const f = ferramentasIA();
+  const original = window.fetch, iaAntes = estado.ia, gAntes = estado.iaGemini;
+  const pedidos = [];
+  const resp = (status, corpo) => ({ ok: status < 400, status, json: async () => corpo });
+  window.fetch = async (url, op) => {
+    pedidos.push({ url, corpo: op && op.body ? JSON.parse(op.body) : null, cab: op && op.headers });
+    if (/api\.anthropic\.com/.test(url)) return resp(401, { error: { type: 'authentication_error' } });
+    if (/\/models\?/.test(url)) return resp(200, { models: ['gemini-3.1-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3-flash-preview', 'gemini-4-carbon']
+      .map((n) => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) });
+    const n = pedidos.filter((p) => /generateContent/.test(p.url)).length;
+    if (n === 1) return resp(200, { candidates: [{ content: { role: 'model', parts: [{ functionCall: { id: 'c1', name: 'consultar_itens', args: { grupos_produto: ['limpeza'] } }, thoughtSignature: 'xyz' }] } }] });
+    return resp(200, { candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ text: 'Sim, R$ 25,86.' }] } }] });
+  };
+  try {
+    estado.iaGemini = { chave: 'AIzaTESTE' };
+    igual(await escolherModeloGemini('AIzaTESTE'), 'gemini-3.8-flash', 'Flash estável mais novo (sem lite/preview)');
+    estado.ia = { chave: 'sk-ant-teste', modelo: 'claude-opus-5-5' }; // Claude recusa (401) → cai no Gemini
+    const r = await responderComFerramentas('tem limpeza?', [], f);
+    igual([r.texto, r.consultas, r.provedor], ['Sim, R$ 25,86.', 1, 'gemini']);
+    const g = pedidos.filter((p) => /generateContent/.test(p.url));
+    ok(/gemini-3\.8-flash:generateContent$/.test(g[0].url), g[0].url);
+    igual(g[0].cab['x-goog-api-key'], 'AIzaTESTE', 'chave no cabeçalho, não na URL');
+    ok(!JSON.stringify(g[0].corpo.tools).includes('additionalProperties'), 'esquema sem additionalProperties');
+    const volta = g[1].corpo.contents;
+    igual(volta[1].parts[0].thoughtSignature, 'xyz', 'devolve a volta do modelo intacta');
+    const fr = volta[2].parts[0].functionResponse;
+    igual([fr.name, fr.id, fr.response.resultado.total], ['consultar_itens', 'c1', 25.86]);
+  } finally { window.fetch = original; estado.ia = iaAntes; estado.iaGemini = gAntes; }
+});
+
+teste('app: Gemini lê nota em JSON e tenta o formato antigo se o campo novo não existir (fetch simulado)', async () => {
+  const original = window.fetch, iaAntes = estado.ia, gAntes = estado.iaGemini;
+  const corpos = [];
+  window.fetch = async (url, op) => {
+    const c = JSON.parse(op.body); corpos.push(c);
+    if (c.generationConfig.responseJsonSchema) return { ok: false, status: 400, json: async () => ({ error: { code: 400, message: 'Invalid JSON payload received. Unknown name "responseJsonSchema"' } }) };
+    const nota = { estabelecimento: 'MERCADO X', cnpj: '', data: '2026-12-13', total: 10.5, desconto: 0, forma_pagamento: 'Pix',
+      itens: [{ descricao: 'LEITE', produto: 'Leite', quantidade: 2, unidade: 'UN', valor_unitario: 5.25, valor_total: 10.5 }], campos_incertos: [] };
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '```json\n' + JSON.stringify(nota) + '\n```' }] } }] }) };
+  };
+  try {
+    estado.ia = null; estado.iaGemini = { chave: 'AIzaTESTE', modelo: 'gemini-3.8-flash' };
+    const r = await lerNotaComIA([new Blob(['x'], { type: 'image/jpeg' })]);
+    igual([r.total, r.itens.length, r.formas[0], r.data], [10.5, 1, 'Pix', '2026-12-13']);
+    igual(corpos.length, 2);
+    ok(corpos[1].generationConfig.responseSchema && !JSON.stringify(corpos[1].generationConfig.responseSchema).includes('additionalProperties'));
+    igual(corpos[0].contents[0].parts[0].inlineData.mimeType, 'image/jpeg');
+  } finally { window.fetch = original; estado.ia = iaAntes; estado.iaGemini = gAntes; }
 });

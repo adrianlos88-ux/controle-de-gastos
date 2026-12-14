@@ -231,7 +231,9 @@ function montarEstadoInicial(o) {
     const produto = it.produto || C.produtoGenerico(it.descricao);
     const cl = C.classificarGrupo(it.descricao + ' ' + produto, regras);
     return { descricao: it.descricao, produto, quantidade: it.quantidade, unidade: it.unidade, valorUnitario: it.valorUnitario, valorTotal: it.valorTotal,
-      grupo: cl.grupo, fonteGrupo: cl.fonte === 'aprendido' ? 'aprendido' : 'regra da planilha', ajustado: false, lembrar: true, catSub: '' };
+      grupo: cl.grupo, fonteGrupo: cl.fonte === 'aprendido' ? 'aprendido' : 'regra da planilha', ajustado: false, lembrar: true,
+      // regra com categoria (ex.: detergente → Moradia › Limpeza e manutenção; shampoo → Diversos › Beleza/Estética) separa o item da nota
+      catSub: cl.regra && cl.regra.categoria && cl.regra.subcategoria && taxIdx()[cl.regra.categoria + '|' + cl.regra.subcategoria] ? cl.regra.categoria + '|' + cl.regra.subcategoria : '' };
   });
   const somaItens = itens.reduce((a, it) => a + (Number(it.valorTotal) || 0), 0);
   return {

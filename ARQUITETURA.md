@@ -99,6 +99,12 @@ Reenviar a mesma operação nunca duplica (o ID do registro é gerado no aparelh
   de real por pergunta): a IA conversa e chama 4 ferramentas locais (`consultar_lancamentos`, `consultar_itens`, `resumo_do_mes`,
   `listar_nomes` — `ferramentasIA()` no motor) com os mesmos filtros de permissão; a planilha não vai inteira, só o resultado de cada
   consulta; a soma é do app (RF-62); falhou → volta ao motor por regras (RF-63).
+  **v1.5 (13/12/2026) — Gemini gratuito**: `ia.js` tem dois provedores. `comProvedor()` usa o Claude se houver chave; sem Claude, ou se
+  ele falhar com chave/limite/pedido/servidor, usa o Gemini (`generativelanguage.googleapis.com/v1beta`, chave no cabeçalho
+  `x-goog-api-key`, liberado na CSP). Modelo: `escolherModeloGemini()` lê `GET models` e pega o `gemini-N-flash` estável mais novo
+  (senão flash-lite). Ferramentas do assistente em `functionDeclarations` (esquema sem `additionalProperties`; a volta do modelo é
+  devolvida intacta por causa do `thoughtSignature`; `functionResponse` com o mesmo `id`). Leitura em JSON: tenta `responseJsonSchema`,
+  depois `responseSchema`, depois só `responseMimeType` com o esquema no texto.
 - `leitura/`: QR (BarcodeDetector ou jsQR), OCR e compressão de foto. **OCR desde 12/12/2026 = PaddleOCR** (ppu-paddle-ocr 6.11.0
   + onnxruntime-web 1.26.0 só WASM, 1 thread + modelos PP-OCRv6 tiny), servido do próprio site em `web/vendor/ocr/` (~20 MB, baixado
   uma vez e guardado no cache `cglib-…`; funciona offline depois). `python ferramentas/vendor_ocr.py` baixa/atualiza com manifesto sha256;
@@ -177,7 +183,7 @@ conexão depois de uma remoção (use o PIN); o Google mostra o aviso "app não 
 
 `python ferramentas/servidor_teste.py` e abrir:
 
-- `http://127.0.0.1:8790/tests/unit.html` — **80 testes**: regras comuns, porteiro no emulador (configuração, atualização
+- `http://127.0.0.1:8790/tests/unit.html` — **82 testes**: regras comuns, porteiro no emulador (configuração, atualização
   automática de esquema, convites, sessões, permissões e categorias restritas, injeção de fórmula, conversão automática, conflitos,
   reenvio, edição manual da planilha, documentos, transcrição e aviso por e-mail, IA por aparelho, melhorias, holerites com
   permissão, aba Entrada de Despesas, importação, desempenho
