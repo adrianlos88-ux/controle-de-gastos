@@ -307,3 +307,15 @@ details.holerite[open] summary { margin-bottom: 6px; }
 .etiqueta.status-nova { background: var(--acento-claro); color: var(--acento-escuro); }
 .etiqueta.status-feita { background: var(--salvia-claro); color: var(--texto); }
 .etiqueta.status-descartada { opacity: .6; }
+/* Lista suspensa da lista de compras (14/12/2026) */
+.campo-com-sugestoes { position: relative; flex: 1; min-width: 0; }
+.campo-com-sugestoes .entrada { width: 100%; }
+.sugestoes-compra { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; max-height: 320px; overflow-y: auto;
+  background: var(--superficie, var(--fundo-cartao, #2a2622)); border: 1px solid var(--divisor); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+.sugestoes-compra[hidden] { display: none; }
+.sugestao-compra { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 9px 12px; background: none; border: 0;
+  border-bottom: 1px solid var(--divisor); text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.sugestao-compra:last-child { border-bottom: 0; }
+.sugestao-compra:active, .sugestao-compra:hover { background: var(--acento-claro); }
+.sugestao-compra.nova .sugestao-nome { color: var(--acento); font-weight: 600; }
+.sugestao-nome { font-size: 14px; }

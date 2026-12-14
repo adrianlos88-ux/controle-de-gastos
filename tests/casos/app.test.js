@@ -4,6 +4,7 @@ import { decodificarCodigo } from '/web/js/api.js';
 import { interpretarCupom } from '/web/js/leitura/ocr.js';
 import { interpretarQR } from '/web/js/leitura/qr.js';
 import { dividirNota } from '/web/js/telas/lancar.js';
+import { parecidos } from '/web/js/telas/compras.js';
 import { estado } from '/web/js/dados.js';
 import { agregadosAtuais, totaisMes, metas, pendentesDoMes, possivelDuplicata, mediasMensais, compararComMesAnterior, inflacaoDe, ondeComprar, documentosFaltando } from '/web/js/calc.js';
 import { interpretar, executar, ferramentasIA } from '/web/js/assistente-motor.js';
@@ -358,4 +359,13 @@ teste('app: Gemini lê nota em JSON e tenta o formato antigo se o campo novo nã
     ok(corpos[1].generationConfig.responseSchema && !JSON.stringify(corpos[1].generationConfig.responseSchema).includes('additionalProperties'));
     igual(corpos[0].contents[0].parts[0].inlineData.mimeType, 'image/jpeg');
   } finally { window.fetch = original; estado.ia = iaAntes; estado.iaGemini = gAntes; }
+});
+
+teste('app: lista de compras sugere parecidos do histórico (começo primeiro, sem acento, mais comprados antes)', () => {
+  const L = (nome, n) => ({ chave: C.normalizar(nome), nome, n });
+  const lista = [L('Leite condensado', 2), L('Leite', 9), L('Doce de leite', 5), L('Pão de queijo', 1), L('Café', 4), L('Açúcar', 3)];
+  igual(parecidos(lista, 'lei').map((p) => p.nome), ['Leite', 'Leite condensado', 'Doce de leite']);
+  igual(parecidos(lista, 'acu').map((p) => p.nome), ['Açúcar'], 'sem acento');
+  igual(parecidos(lista, 'pao qu').map((p) => p.nome), ['Pão de queijo'], 'várias palavras');
+  igual(parecidos(lista, 'xyz'), []);
 });

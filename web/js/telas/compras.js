@@ -30,17 +30,44 @@ function lista(raiz) {
   const totalPrev = itens.filter((c) => !c.marcado).reduce((a, c) => a + (precoPrevisto(c.item) || 0) * (C.parseValor(c.quantidade) || 1), 0);
 
   if (editar) {
-    const inp = entrada({ placeholder: 'Adicionar item (ex.: leite)', maxlength: '80', list: 'produtos-conhecidos', autocomplete: 'off', 'aria-label': 'Novo item' });
-    const dl = h('datalist', { id: 'produtos-conhecidos' }, [...new Set(visiveis('itens').map((i) => i.produto).filter(Boolean))].slice(0, 300).map((p) => h('option', { value: p })));
-    const adicionar = async () => {
-      const nome = inp.value.trim();
+    // Lista suspensa própria (melhoria de 14/12/2026): o <datalist> quase não aparece no iPhone.
+    // Mostra produtos do histórico parecidos com o que foi digitado (sem acento, começo de palavra primeiro, mais comprados antes) e "adicionar como novo".
+    const inp = entrada({ placeholder: 'Adicionar item (ex.: leite)', maxlength: '80', autocomplete: 'off', autocapitalize: 'sentences', 'aria-label': 'Novo item',
+      role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false' });
+    const historico = produtosDoHistorico();
+    const caixa = h('div', { class: 'sugestoes-compra', role: 'listbox', hidden: true });
+    const naLista = new Set(itens.filter((c) => !c.marcado).map((c) => C.normalizar(c.item)));
+    const adicionar = async (nomeEscolhido) => {
+      const nome = String(nomeEscolhido || inp.value).trim();
       if (!nome) return;
+      if (naLista.has(C.normalizar(nome))) { avisar('"' + nome + '" já está na lista.'); inp.value = ''; fechar(); return; }
       const marca = marcaMaisComprada(nome);
-      await salvar('compras', { item: nome, marca, quantidade: '', marcado: false, observacoes: '' });
       inp.value = '';
+      fechar();
+      inp.blur(); // a tela só redesenha sem campo em foco (main.js); depois volta o cursor para o campo novo
+      await salvar('compras', { item: nome, marca, quantidade: '', marcado: false, observacoes: '' });
+      requestAnimationFrame(() => requestAnimationFrame(() => { const novo = document.querySelector('.campo-com-sugestoes input'); if (novo) novo.focus(); }));
     };
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') adicionar(); });
-    raiz.appendChild(h('div', { class: 'linha-adicionar' }, inp, dl, h('button', { class: 'btn btn-primario', type: 'button', onclick: adicionar }, 'Adicionar')));
+    const fechar = () => { caixa.hidden = true; inp.setAttribute('aria-expanded', 'false'); limpar(caixa); };
+    const opcao = (rotulo, detalhe, valor, novo) => h('button', { class: 'sugestao-compra' + (novo ? ' nova' : ''), type: 'button', role: 'option',
+      onpointerdown: (e) => e.preventDefault(), onclick: () => adicionar(valor) },
+      h('span', { class: 'sugestao-nome' }, rotulo), detalhe ? h('span', { class: 'texto-suave pequeno' }, detalhe) : null);
+    const desenhar = () => {
+      const t = inp.value.trim();
+      limpar(caixa);
+      if (t.length < 2) { fechar(); return; }
+      const achados = parecidos(historico, t).slice(0, 8);
+      achados.forEach((p) => caixa.appendChild(opcao(p.nome, p.n + 'x' + (p.preco ? ' · ' + moeda(p.preco) + (p.loja ? ' no ' + p.loja : '') : '') + (naLista.has(p.chave) ? ' · já na lista' : ''), p.nome)));
+      if (!achados.some((p) => p.chave === C.normalizar(t))) caixa.appendChild(opcao('+ Adicionar "' + t + '"', 'item novo, fora do histórico', t, true));
+      caixa.hidden = false;
+      inp.setAttribute('aria-expanded', 'true');
+    };
+    inp.addEventListener('input', desenhar);
+    inp.addEventListener('focus', desenhar);
+    inp.addEventListener('blur', () => setTimeout(fechar, 150));
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') adicionar(); else if (e.key === 'Escape') fechar(); });
+    raiz.appendChild(h('div', { class: 'linha-adicionar com-sugestoes' }, h('div', { class: 'campo-com-sugestoes' }, inp, caixa),
+      h('button', { class: 'btn btn-primario', type: 'button', onclick: () => adicionar() }, 'Adicionar')));
   }
 
   raiz.appendChild(cartao(null, cabecalhoSecao('Lista', h('span', { class: 'texto-suave' }, 'previsto ', v(totalPrev))),
@@ -158,4 +185,37 @@ function inflacaoTela(raiz) {
     h('span', { class: 'variacao ' + (l[campoVar] > 0 ? 'sobe' : 'desce') }, (l[campoVar] > 0 ? '+' : '') + Math.round(l[campoVar]) + '%')))
     : h('p', { class: 'texto-suave' }, 'Sem dados suficientes para esta comparação.')));
   void abrirFolha; void avisar;
+}
+
+/** Produtos já comprados (aba Itens), com quantas vezes, último preço e loja. */
+function produtosDoHistorico() {
+  const m = new Map();
+  visiveis('itens').forEach((it) => {
+    const nome = String(it.produto || '').trim();
+    if (nome.length < 2) return;
+    const chave = C.normalizar(nome);
+    const p = m.get(chave) || { chave, nome, n: 0, data: '', preco: 0, loja: '' };
+    p.n += 1;
+    if (String(it.data || '') >= p.data) {
+      p.data = String(it.data || ''); p.nome = nome; p.loja = it.estabelecimento || '';
+      p.preco = Number(it.valorTotal) / (Number(it.quantidade) || 1) || 0;
+    }
+    m.set(chave, p);
+  });
+  return [...m.values()];
+}
+
+/** Parecidos com o texto: começo do nome > começo de palavra > contém; depois os mais comprados. */
+export function parecidos(lista, texto) {
+  const t = C.normalizar(texto);
+  const palavras = t.split(' ').filter(Boolean);
+  return lista.map((p) => {
+    const ws = p.chave.split(/[^A-Z0-9]+/).filter(Boolean);
+    let nota = 0;
+    if (p.chave.indexOf(t) === 0) nota = 3;
+    else if (ws.some((w) => w.indexOf(t) === 0)) nota = 2;
+    else if (p.chave.indexOf(t) >= 0) nota = 1;
+    else if (palavras.length > 1 && palavras.every((w) => ws.some((x) => x.indexOf(w) === 0))) nota = 1;
+    return { p, nota };
+  }).filter((x) => x.nota > 0).sort((a, b) => b.nota - a.nota || b.p.n - a.p.n || a.p.nome.localeCompare(b.p.nome)).map((x) => x.p);
 }
